@@ -57,6 +57,7 @@
         <!-- JAVA_HOME [WINDOWS] -->
         <PropertyGroup Condition=" '$(JavaHome)' == '' and '$(IsHostMachineWindows)' == 'true' ">
             <!-- this is completely stupid but as long as we dont use a bash script for something more intelligent we are stuck with this heuristic -->
+            <JavaHome Condition="  '$(JavaHome)' == '' and Exists('C:\Program Files\Microsoft\jdk-17.0.21.103-hotspot\bin\java.exe') ">C:\\Program Files\\Microsoft\\jdk-17.0.21.103-hotspot</JavaHome>
             <JavaHome Condition="  '$(JavaHome)' == '' and Exists('C:\Program Files\Microsoft\jdk-17.0.17.20-hotspot\bin\java.exe')  ">C:\\Program Files\\Microsoft\\jdk-17.0.17.20-hotspot</JavaHome>
             <JavaHome Condition="  '$(JavaHome)' == '' and Exists('C:\Program Files\Microsoft\jdk-17.0.17.19-hotspot\bin\java.exe')  ">C:\\Program Files\\Microsoft\\jdk-17.0.17.19-hotspot</JavaHome>
             <JavaHome Condition="  '$(JavaHome)' == '' and Exists('C:\Program Files\Microsoft\jdk-17.0.17.18-hotspot\bin\java.exe')  ">C:\\Program Files\\Microsoft\\jdk-17.0.17.18-hotspot</JavaHome>
