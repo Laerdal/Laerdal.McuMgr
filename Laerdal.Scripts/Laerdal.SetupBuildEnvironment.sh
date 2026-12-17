@@ -74,9 +74,33 @@ echo "$PATH"
 #   exit 40
 # fi
 
+# dotnet10 on macos places its named-mutexes under $TMPDIR verbatim and if TMPDIR is set-but-empty it crashes with
+#
+#     System.IO.IOException: ... 'NuGet-Migrations' ... lstat("", ...) == -1; errno == ENOENT
+#
+# so we make sure TMPDIR is never empty for us and we give the 'sudo dotnet' calls their own root-owned dirs  (we dont
+# want root to create root-owned .dotnet folders inside the TMPDIR of the runner-user because that would break the
+# subsequent non-sudo dotnet calls)
+echo
+echo "** TMPDIR='${TMPDIR}' HOME='${HOME}'"
+if [ -z "${TMPDIR}" ]; then
+  export TMPDIR="/private/tmp/"
+  echo "TMPDIR=${TMPDIR}" >> "${GITHUB_ENV:-/dev/null}"
+  echo "** TMPDIR was empty - set it to '${TMPDIR}'"
+fi
+
+sudo    mkdir   -p   -m 700   "/var/root/.dotnet-tmp"
+declare exitCode=$?
+if [ $exitCode != 0 ]; then
+  echo "##vso[task.logissue type=error]Failed to create the temp dir for 'sudo dotnet'."
+  exit 45
+fi
+
+declare -a SUDO_DOTNET=(sudo  env  TMPDIR="/var/root/.dotnet-tmp/"  HOME="/var/root"  DOTNET_CLI_HOME="/var/root"  DOTNET_NOLOGO=1  DOTNET_CLI_TELEMETRY_OPTOUT=1  dotnet)
+
 echo
 echo "** Dotnet CLI:"
-which    dotnet   &&   dotnet   --version
+which    dotnet   &&   dotnet   --version   &&   "${SUDO_DOTNET[@]}"   --version
 declare exitCode=$?
 if [ $exitCode != 0 ]; then
   echo "##vso[task.logissue type=error]Something's wrong with 'dotnet' cli."
@@ -97,7 +121,7 @@ if [ "${SHOULD_RESTORE_WORKLOADS}" != "true" ]; then
 else
 
   echo "** Restoring dotnet-workloads ver. '${DOTNET_TARGET_WORKLOAD_VERSION}' because it seems we had a cache-miss in this run ..."
-  sudo    dotnet                                           \
+  "${SUDO_DOTNET[@]}"                                      \
                workload                                    \
                install                                     \
                    ios                                     \
@@ -121,7 +145,7 @@ else
     exit 65
   fi
 
-  sudo         dotnet                                      \
+  "${SUDO_DOTNET[@]}"                                      \
                workload                                    \
                restore  --version "${DOTNET_TARGET_WORKLOAD_VERSION}"
   declare exitCode=$?
@@ -139,7 +163,7 @@ if [ $exitCode != 0 ]; then
   exit 75
 fi
 
-sudo    dotnet                                           \
+"${SUDO_DOTNET[@]}"                                      \
              workload                                    \
              restore
 declare exitCode=$?
