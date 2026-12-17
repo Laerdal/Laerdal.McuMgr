@@ -6,6 +6,9 @@ declare -r ARTIFACTS_FOLDER_PATH="${2}"
 
 declare -r SHOULD_RESTORE_WORKLOADS="${3:-true}"  # this is a boolean parameter that defaults to true
 
+# the legacy 'brew install --cask objectivesharpie' (3.5.x) cannot parse the xcode 26 sdk headers so we use the dotnet-tool flavour of sharpie
+declare -r SHARPIE_TOOL_VERSION="${SHARPIE_TOOL_VERSION:-27.3.0.74}"
+
 if [ -z "${DOTNET_TARGET_WORKLOAD_VERSION}" ]; then
   echo "##vso[task.logissue type=error]Missing 'DOTNET_TARGET_WORKLOAD_VERSION' which was expected to be parameter #1."
   exit 1
@@ -14,13 +17,6 @@ fi
 if [ -z "${ARTIFACTS_FOLDER_PATH}" ]; then
   echo "##vso[task.logissue type=error]Missing 'ARTIFACTS_FOLDER_PATH' which was expected to be parameter #2."
   exit 5
-fi
-
-brew   install   --cask   objectivesharpie
-declare exitCode=$?
-if [ $exitCode != 0 ]; then
-  echo "##vso[task.logissue type=error]Failed to install 'objectivesharpie'."
-  exit 10
 fi
 
 # the android-gradle-plugin we use requires gradle 9.6+ to bootstrap the gradle-wrapper (which then pins gradle to the exact version we need)
@@ -106,6 +102,18 @@ if [ $exitCode != 0 ]; then
   echo "##vso[task.logissue type=error]Something's wrong with 'dotnet' cli."
   exit 50
 fi
+
+echo
+echo "** Installing sharpie (Sharpie.Bind.Tool ver. '${SHARPIE_TOOL_VERSION}') ..."
+dotnet   tool   update   --global   Sharpie.Bind.Tool   --version "${SHARPIE_TOOL_VERSION}"
+declare exitCode=$?
+if [ $exitCode != 0 ]; then
+  echo "##vso[task.logissue type=error]Failed to install 'Sharpie.Bind.Tool'."
+  exit 55
+fi
+
+export PATH="${HOME}/.dotnet/tools:${PATH}"
+echo "${HOME}/.dotnet/tools" >> "${GITHUB_PATH:-/dev/null}"
 
 #
 # we do our best to explicitly version-pin our workloads so as to preemptively avoid problems that
@@ -199,16 +207,6 @@ if [ $exitCode != 0 ]; then
   echo "##vso[task.logissue type=error]Failed to list XCode SDKs."
   exit 93
 fi
-
-echo
-echo "** XCode SDKs from Sharpie's point of view:"
-sharpie xcode -sdks
-declare exitCode=$?
-if [ $exitCode != 0 ]; then
-  echo "##vso[task.logissue type=error]Failed to list XCode SDKs from Sharpie's point of view."
-  exit 95
-fi
-
 
 echo "** Default-Java Location:"
 which    java

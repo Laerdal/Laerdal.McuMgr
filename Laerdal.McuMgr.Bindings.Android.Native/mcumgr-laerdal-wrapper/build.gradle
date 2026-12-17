@@ -75,14 +75,16 @@ dependencies {
 // are guaranteed to match the ones the wrapper was compiled against   kotlin-stdlib and kotlinx-coroutines are deliberately omitted because they are
 // provided by the Xamarin.Kotlin.StdLib and Xamarin.KotlinX.Coroutines.Android nugets referenced by the .csproj
 def bindingDependencies = [
-        'org.slf4j:slf4j-api'                                 : 'slf4j-api.jar',
-        'com.fasterxml.jackson.core:jackson-core'             : 'jackson-core.jar',
-        'com.fasterxml.jackson.core:jackson-databind'         : 'jackson-databind.jar',
-        'com.fasterxml.jackson.core:jackson-annotations'      : 'jackson-annotations.jar',
-        'com.fasterxml.jackson.dataformat:jackson-dataformat-cbor': 'jackson-dataformat-cbor.jar',
-        'no.nordicsemi.android:ble'                           : 'nordicsemi-android-ble.jar',
-        'no.nordicsemi.android:mcumgr-ble'                    : 'nordicsemi-android-mcumgr-ble.jar',
-        'no.nordicsemi.android:mcumgr-core'                   : 'nordicsemi-android-mcumgr-core.jar',
+        'org.slf4j:slf4j-api'                                      : 'slf4j-api.jar',
+
+        'com.fasterxml.jackson.core:jackson-core'                  : 'jackson-core.jar',
+        'com.fasterxml.jackson.core:jackson-databind'              : 'jackson-databind.jar',
+        'com.fasterxml.jackson.core:jackson-annotations'           : 'jackson-annotations.jar',
+        'com.fasterxml.jackson.dataformat:jackson-dataformat-cbor' : 'jackson-dataformat-cbor.jar',
+
+        'no.nordicsemi.android:ble'                                : 'nordicsemi-android-ble.jar',
+        'no.nordicsemi.android:mcumgr-ble'                         : 'nordicsemi-android-mcumgr-ble.jar',
+        'no.nordicsemi.android:mcumgr-core'                        : 'nordicsemi-android-mcumgr-core.jar',
 ]
 
 tasks.register('exportBindingDependencies') {
@@ -97,6 +99,7 @@ tasks.register('exportBindingDependencies') {
 
     doLast {
         def outDir = outputDirectory.get().asFile
+
         outDir.deleteDir()
         outDir.mkdirs()
 

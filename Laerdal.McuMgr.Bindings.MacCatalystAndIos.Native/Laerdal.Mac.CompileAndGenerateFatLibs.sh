@@ -23,14 +23,14 @@ if [ "${XCODEBUILD_TARGET_SDK}" == "iphoneos" ] ; then #  ios
 
   XCODEBUILD_MIN_SUPPORTED_MACCATALYST_SDK_VERSION="" #   no need to specify the minimum supported mac catalyst version for ios builds (we suspect it causes xcodebuild to go haywire)
   if [ -z "${XCODEBUILD_TARGET_SDK_VERSION}" ] ; then
-    XCODEBUILD_TARGET_SDK_VERSION="18.2" #                requires xcode 16.2
+    XCODEBUILD_TARGET_SDK_VERSION="26.2" #                requires xcode 26.2
   fi
 
 elif [ "${XCODEBUILD_TARGET_SDK}" == "macosx" ] ; then # maccatalyst
 
   XCODEBUILD_MIN_SUPPORTED_IOS_SDK_VERSION="${XCODEBUILD_MIN_SUPPORTED_MACCATALYST_SDK_VERSION}" # believe it or not in mac-catalyst builds the min-supported version is specified using XCODEBUILD_MIN_SUPPORTED_IOS_SDK_VERSION
   if [ -z "${XCODEBUILD_TARGET_SDK_VERSION}" ] ; then
-    XCODEBUILD_TARGET_SDK_VERSION="15.2" #             requires xcode 16.2
+    XCODEBUILD_TARGET_SDK_VERSION="26.2" #             requires xcode 26.2
   fi
 
 else
@@ -42,6 +42,13 @@ declare -r SWIFT_BUILD_CONFIGURATION="${SWIFT_BUILD_CONFIGURATION:-Release}"
 
 declare -r XCODEBUILD_SUPPORTS_MACCATALYST="${XCODEBUILD_SUPPORTS_MACCATALYST:-NO}"
 declare -r XCODEBUILD_TARGET_SDK_WITH_VERSION_IF_ANY="${XCODEBUILD_TARGET_SDK}${XCODEBUILD_TARGET_SDK_VERSION}"
+
+# the dotnet-tool flavour of sharpie (Sharpie.Bind.Tool) deduces the target platform from the sdk name so for mac-catalyst we
+# must pass 'ios<ver>-macabi' instead of 'macosx<ver>'   (otherwise it treats the binding as plain macos and asks for net-macos)
+declare SHARPIE_TARGET_SDK="${XCODEBUILD_TARGET_SDK_WITH_VERSION_IF_ANY}"
+if [ "${XCODEBUILD_TARGET_SDK}" == "macosx" ]; then
+  SHARPIE_TARGET_SDK="ios${XCODEBUILD_TARGET_SDK_VERSION}-macabi"
+fi
 
 declare -r SWIFT_OUTPUT_PATH="${SWIFT_OUTPUT_PATH:-./VendorFrameworks/swift-framework-proxy/}"
 
@@ -67,8 +74,8 @@ function print_setup() {
   echo "** xcode sdks    :" 
   xcodebuild -showsdks
   
-  echo "** xcode sdks visible to sharpie   :" 
-  sharpie   xcode  -sdks
+  echo "** sharpie version : '$( sharpie --version )'"
+  echo "** sharpie sdk     : '${SHARPIE_TARGET_SDK}'"
 
   echo
   echo "** SWIFT_OUTPUT_PATH           : '${SWIFT_OUTPUT_PATH}'           "
@@ -254,18 +261,34 @@ function create_fat_binaries() {
   echo "**** (FatBinaries 5/8) Generating binding api definition and structs" # @formatter:off
   set -x
 
-  sharpie bind                                                                                      \
-                        -sdk "${XCODEBUILD_TARGET_SDK_WITH_VERSION_IF_ANY}"                         \
-                      -scope "${SWIFT_OUTPUT_PATH}/${SWIFT_PROJECT_NAME}.framework/Headers/"        \
-                     -output "${OUTPUT_SHARPIE_HEADER_FILES_PATH}"                                  \
-                  -namespace "${SWIFT_PROJECT_NAME}"                                                \
-       "${SWIFT_OUTPUT_PATH}/${SWIFT_PROJECT_NAME}.framework/Headers/${SWIFT_PROJECT_NAME}-Swift.h" \
-                      -clang -arch "arm64" #vital   keep dead last in this exact fashion   needed for mac-catalyst    @formatter:on
+  # we use the dotnet-tool flavour of sharpie (Sharpie.Bind.Tool) because the legacy objectivesharpie 3.x cannot parse the xcode 26 sdk headers
+  #
+  # - the header and the scope must be absolute paths and the header must be passed via --header (positional args are proxied to clang)
+  # - --clang must be the double-dash variant and it must be kept dead last because everything after it is proxied to clang
+  local -r headersFolderpath="$( cd "${SWIFT_OUTPUT_PATH}/${SWIFT_PROJECT_NAME}.framework/Headers" && pwd )"
+  sharpie bind                                                                        \
+                      --sdk="${SHARPIE_TARGET_SDK}"                                  \
+                    --scope="${headersFolderpath}/"                                  \
+                   --output="${OUTPUT_SHARPIE_HEADER_FILES_PATH}"                    \
+                --namespace="${SWIFT_PROJECT_NAME}"                                  \
+                   --header="${headersFolderpath}/${SWIFT_PROJECT_NAME}-Swift.h"     \
+                   --clang -arch "arm64" #vital   keep dead last in this exact fashion   needed for mac-catalyst    @formatter:on
   local exitCode=$?
   set +x
 
   if [ ${exitCode} -ne 0 ]; then
     echo "** [FAILED] Failed to generate binding api definitions and structs"
+    exit 1
+  fi
+
+  # the dotnet-tool flavour of sharpie names the file ApiDefinition.cs while the legacy one named it ApiDefinitions.cs (which is what the csprojs expect)
+  if [ -f "${OUTPUT_SHARPIE_HEADER_FILES_PATH}/ApiDefinition.cs" ] && [ ! -f "${OUTPUT_SHARPIE_HEADER_FILES_PATH}/ApiDefinitions.cs" ]; then
+    mv "${OUTPUT_SHARPIE_HEADER_FILES_PATH}/ApiDefinition.cs" "${OUTPUT_SHARPIE_HEADER_FILES_PATH}/ApiDefinitions.cs"
+  fi
+
+  if [ ! -s "${OUTPUT_SHARPIE_HEADER_FILES_PATH}/ApiDefinitions.cs" ] || [ ! -f "${OUTPUT_SHARPIE_HEADER_FILES_PATH}/StructsAndEnums.cs" ]; then
+    echo "** [FAILED] Sharpie claimed success but did not generate ApiDefinitions.cs and StructsAndEnums.cs - files present:"
+    ls -la "${OUTPUT_SHARPIE_HEADER_FILES_PATH}" || :
     exit 1
   fi
 
