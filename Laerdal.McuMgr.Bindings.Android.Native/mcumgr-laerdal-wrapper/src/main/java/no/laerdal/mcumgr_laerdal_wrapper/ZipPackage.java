@@ -6,8 +6,8 @@ import androidx.annotation.NonNull;
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import io.runtime.mcumgr.dfu.mcuboot.model.TargetImage;
-import io.runtime.mcumgr.exception.McuMgrException;
+import no.nordicsemi.android.mcumgr.dfu.mcuboot.model.TargetImage;
+import no.nordicsemi.android.mcumgr.exception.McuMgrException;
 
 import java.io.*;
 import java.util.ArrayList;

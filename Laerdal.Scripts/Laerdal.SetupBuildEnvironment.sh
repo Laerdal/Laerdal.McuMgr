@@ -23,23 +23,24 @@ if [ $exitCode != 0 ]; then
   exit 10
 fi
 
-brew   reinstall     gradle@7
+# the android-gradle-plugin we use requires gradle 9.6+ to bootstrap the gradle-wrapper (which then pins gradle to the exact version we need)
+brew   reinstall     gradle
 #declare exitCode=$?
 #if [ $exitCode != 0 ]; then  # intentionally disabled because the installation though successful returns a non-zero exit code for some reason and we need to figure out why
 #  echo "##vso[task.logissue type=error]Failed to install 'gradle'."
 #  exit 20
 #fi
 
-# in github ci gradle@7 is installed under    /opt/homebrew/opt/gradle@7/bin
-# (but in azure devops it is installed under   /usr/local/opt/gradle@7/bin)
+# in github ci gradle is installed under    /opt/homebrew/opt/gradle/bin
+# (but in azure devops it is installed under   /usr/local/opt/gradle/bin)
 
-if [[ ! -d "/opt/homebrew/opt/gradle@7/bin" ]];then
-  echo "##vso[task.logissue type=error]Gradle doesn't appear to have been installed under '/opt/homebrew/opt/gradle@7/bin/' as expected - cannot proceed"
+if [[ ! -d "/opt/homebrew/opt/gradle/bin" ]];then
+  echo "##vso[task.logissue type=error]Gradle doesn't appear to have been installed under '/opt/homebrew/opt/gradle/bin/' as expected - cannot proceed"
   exit 25
 fi
 
-echo 'export PATH="/opt/homebrew/opt/gradle@7/bin:$PATH"' >> /Users/runner/.zprofile
-echo 'export PATH="/opt/homebrew/opt/gradle@7/bin:$PATH"' >> /Users/runner/.bash_profile
+echo 'export PATH="/opt/homebrew/opt/gradle/bin:$PATH"' >> /Users/runner/.zprofile
+echo 'export PATH="/opt/homebrew/opt/gradle/bin:$PATH"' >> /Users/runner/.bash_profile
 source /Users/runner/.bash_profile
 
 brew  install  --cask   microsoft-openjdk@17  # brew   install   openjdk@17   this installs the temurin flavour of openjdk which is not that great  
@@ -66,10 +67,10 @@ echo
 echo "$PATH"
 
 # we enforce this via global.json
-# curl -sSL "https://dot.net/v1/dotnet-install.sh" | bash /dev/stdin -Channel 8.0 -Version 8.0.405
+# curl -sSL "https://dot.net/v1/dotnet-install.sh" | bash /dev/stdin -Channel 10.0 -Version 10.0.404
 # declare exitCode=$?
 # if [ $exitCode != 0 ]; then
-#   echo "##vso[task.logissue type=error]Failed to install 'dotnet8'."
+#   echo "##vso[task.logissue type=error]Failed to install 'dotnet10'."
 #   exit 40
 # fi
 

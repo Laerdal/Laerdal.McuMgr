@@ -13,9 +13,9 @@ import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import io.runtime.mcumgr.ble.McuMgrBleTransport;
-import io.runtime.mcumgr.managers.ImageManager;
-import io.runtime.mcumgr.response.img.McuMgrImageStateResponse;
+import no.nordicsemi.android.mcumgr.ble.McuMgrBleTransport;
+import no.nordicsemi.android.mcumgr.managers.ImageManager;
+import no.nordicsemi.android.mcumgr.response.img.McuMgrImageStateResponse;
 
 @SuppressWarnings({"unused", "DuplicatedCode"})
 public class AndroidFirmwareListDownloader {

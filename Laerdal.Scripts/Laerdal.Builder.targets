@@ -77,7 +77,8 @@
         <!-- <Laerdal_Bindings_MacCatalyst___Min_Supported_Version Condition="      '$(Laerdal_Bindings_MacCatalyst___Min_Supported_Version)'    == '' ">15</Laerdal_Bindings_MacCatalyst___Min_Supported_Version>                                                 -->
         <!-- <Laerdal_Bindings_MacCatalyst___Xcode_Ide_Dev_Folderpath Condition="   '$(Laerdal_Bindings_MacCatalyst___Xcode_Ide_Dev_Folderpath)' == '' ">/Applications/Xcode_16.2.app/Contents/Developer</Laerdal_Bindings_MacCatalyst___Xcode_Ide_Dev_Folderpath> -->
 
-        <Laerdal_Gradle_Path Condition="             '$(Laerdal_Gradle_Path)'            == '' ">gradle</Laerdal_Gradle_Path>
+        <!-- Laerdal_Gradle_Path / Laerdal_Gradle_Home / Laerdal_Java_Home are optional overrides   if left empty then the android native-builder deduces them on its own -->
+        <!-- (see Laerdal.McuMgr.Bindings.Android.NativeBuilder.targets)   note that the bootstrapping gradle must be 9.6+ due to the android-gradle-plugin we use     -->
         <Laerdal_Source_Branch Condition="           '$(Laerdal_Source_Branch)'          == '' ">$(BUILD_SOURCEBRANCH)</Laerdal_Source_Branch>
         <Laerdal_Repository_Path Condition="         '$(Laerdal_Repository_Path)'        == '' ">$(BUILD_REPOSITORY_NAME)</Laerdal_Repository_Path>
 
@@ -225,8 +226,11 @@
 
         <!-- build mcumgr.bindings -->
         <PropertyGroup>
-            <!-- in ci we have to specify the path to gradle explicitly so as to ensure we are using gradle 7.6 for smooth compilation of the android java-libs  -->
-            <_Laerdal_Build_Parameters>$(_Laerdal_Build_Parameters)GradlePath=$(Laerdal_Gradle_Path);</_Laerdal_Build_Parameters>
+            <!-- in ci we have to specify the path to gradle explicitly so as to ensure we are using gradle 9.x for smooth compilation of the android java-libs   -->
+            <!-- we only pass these along when they are set because global properties are immutable and would thus prevent the native-builder from deducing them -->
+            <_Laerdal_Build_Parameters Condition=" '$(Laerdal_Gradle_Path)' != '' ">$(_Laerdal_Build_Parameters)GradlePath=$(Laerdal_Gradle_Path);</_Laerdal_Build_Parameters>
+            <_Laerdal_Build_Parameters Condition=" '$(Laerdal_Gradle_Home)' != '' ">$(_Laerdal_Build_Parameters)GradleHome=$(Laerdal_Gradle_Home);</_Laerdal_Build_Parameters>
+            <_Laerdal_Build_Parameters Condition=" '$(Laerdal_Java_Home)'   != '' ">$(_Laerdal_Build_Parameters)JavaHome=$(Laerdal_Java_Home);</_Laerdal_Build_Parameters>
             <_Laerdal_Build_Parameters>$(_Laerdal_Build_Parameters)Configuration=$(Configuration);</_Laerdal_Build_Parameters>
             <_Laerdal_Build_Parameters>$(_Laerdal_Build_Parameters)PackageOutputPath=$(PackageOutputPath);</_Laerdal_Build_Parameters>
             <_Laerdal_Build_Parameters>$(_Laerdal_Build_Parameters)ContinuousIntegrationBuild=$(Is_CI_Build);</_Laerdal_Build_Parameters>
@@ -271,10 +275,10 @@
 
         <!-- MCUMGR CORE -force-dud FLAVOR -->
         
-        <!-- -force-dud build aiming just pure net8 without bindings   this is meant for desktop simulators of android and ios for ui testing purposes of apps -->
+        <!-- -force-dud build aiming just pure net10 without bindings   this is meant for desktop simulators of android and ios for ui testing purposes of apps -->
         <Message Importance="High" Text="** Building McuMgr Core as *-force-dud nuget"/>        
         <MSBuild Projects="$(Laerdal_McuMgr_ProjectFile)"
-                 Properties="$(_Laerdal_Build_Parameters);BuildOnlyDudNet8=true;SourceRoot=$(Laerdal_RootDirectory_Folderpath)/Laerdal.McuMgr/;"
+                 Properties="$(_Laerdal_Build_Parameters);BuildOnlyDudNetX=true;SourceRoot=$(Laerdal_RootDirectory_Folderpath)/Laerdal.McuMgr/;"
                  Targets="Restore;Rebuild"/>
     </Target>
 

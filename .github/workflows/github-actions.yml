@@ -20,19 +20,19 @@ env:
   SCL_DEPENDENCY_TRACKER_SERVER_URL: ${{          secrets.SCL_DEPENDENCY_TRACKER_SERVER_URL          }}
   SCL_DEPENDENCY_TRACKER_SIGNING_PRIVATE_KEY: ${{ secrets.SCL_DEPENDENCY_TRACKER_SIGNING_PRIVATE_KEY }}
 
-  DOTNET_TARGET_WORKLOAD_VERSION: "8.0.405" #   dont upgrade this lightheartedly   the workload snapshot implicitly defines which versions of Android/iOS/MacCatalyst SDKs are supported
+  DOTNET_TARGET_WORKLOAD_VERSION: "10.0.404" #   dont upgrade this lightheartedly   the workload snapshot implicitly defines which versions of Android/iOS/MacCatalyst SDKs are supported
 
-  BINDINGS_ANDROID___DOTNET_TARGET_PLATFORM_VERSION: "34" # for the csproj file
+  BINDINGS_ANDROID___DOTNET_TARGET_PLATFORM_VERSION: "36" # for the csproj file
 
-  BINDINGS_IOS___SDK_VERSION: "18.2" #                                                            for xcodebuild
+  BINDINGS_IOS___SDK_VERSION: "26.2" #                                                            for xcodebuild
   BINDINGS_IOS___MIN_SUPPORTED_VERSION: "14.5" #                                                  for xcodebuild
-  BINDINGS_IOS___XCODE_IDE_DEV_FOLDERPATH: "/Applications/Xcode_16.2.app/Contents/Developer" #    for xcodebuild
-  BINDINGS_IOS___DOTNET_TARGET_PLATFORM_VERSION: "18.0" #                                         for the csproj file
+  BINDINGS_IOS___XCODE_IDE_DEV_FOLDERPATH: "/Applications/Xcode_26.2.app/Contents/Developer" #    for xcodebuild
+  BINDINGS_IOS___DOTNET_TARGET_PLATFORM_VERSION: "26.0" #                                         for the csproj file
 
-  BINDINGS_MACCATALYST___SDK_VERSION: "15.2" #                                                         for xcodebuild
+  BINDINGS_MACCATALYST___SDK_VERSION: "26.2" #                                                         for xcodebuild
   BINDINGS_MACCATALYST___MIN_SUPPORTED_VERSION: "14.6" #                                               for xcodebuild
-  BINDINGS_MACCATALYST___XCODE_IDE_DEV_FOLDERPATH: "/Applications/Xcode_16.2.app/Contents/Developer" # for xcodebuild
-  BINDINGS_MACCATALYST___DOTNET_TARGET_PLATFORM_VERSION: "18.0" #                                      for the csproj file
+  BINDINGS_MACCATALYST___XCODE_IDE_DEV_FOLDERPATH: "/Applications/Xcode_26.2.app/Contents/Developer" # for xcodebuild
+  BINDINGS_MACCATALYST___DOTNET_TARGET_PLATFORM_VERSION: "26.0" #                                      for the csproj file
 
 on:
   workflow_call: #     so that other workflows can trigger this
@@ -50,7 +50,7 @@ jobs:
   
   build:
 
-    runs-on: 'macos-15' # need a macos image that supports xcode 16.2+
+    runs-on: 'macos-15' # need a macos image that supports xcode 26.2+ (net10 ios/maccatalyst workloads need xcode 26)
 
     permissions:
       id-token: 'write' #       to mint the short-lived oidc token for the nuget.org trusted-publishing login
@@ -120,7 +120,7 @@ jobs:
                                                                                                                                                                                    \
                                                         -p:PackageOutputPath="${{env.BUILD_REPOSITORY_FOLDERPATH}}/Artifacts"                                                      \
                                                                                                                                                                                    \
-                                                      -p:Laerdal_Gradle_Path="/opt/homebrew/opt/gradle@7/bin/gradle"                                                               \
+                                                      -p:Laerdal_Gradle_Path="/opt/homebrew/opt/gradle/bin/gradle"                                                                 \
                                                     -p:Laerdal_Source_Branch="${{env.LAERDAL_SOURCE_BRANCH}}"                                                                      \
                                                   -p:Laerdal_Repository_Path="${{env.LAERDAL_REPOSITORY_PATH}}"                                                                    \
                                               -p:Laerdal_Github_Access_Token="${{env.SCL_GITHUB_ACCESS_TOKEN}}"                                                                    \
