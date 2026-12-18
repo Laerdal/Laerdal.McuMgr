@@ -17,6 +17,8 @@ public class IOSFirmwareInstaller: NSObject {
     private var _lastBytesSentTimestamp: Date? = nil
     private var _packageUploadProgress = PackageUploadProgress()
 
+    private var _isPreflightOngoing = false //    both only touched on the main thread
+    private var _preflightManagers: [McuManager] = []
     @objc
     public init(_ cbPeripheral: CBPeripheral!, _ listener: IOSListenerForFirmwareInstaller!) {
         _listener = listener
@@ -82,9 +84,9 @@ public class IOSFirmwareInstaller: NSObject {
             )
         }
 
-        let images: [ImageManager.Image]
+        let imagesToInstall: ImagesToInstall
         do {
-            images = try resolveImagesToInstall(imageData) //30
+            imagesToInstall = try resolveImagesToInstall(imageData) //30
         } catch let ex {
             onError(.givenFirmwareIsUnhealthy, "[IOSFI.BI.050] The firmware given is neither a valid image nor a valid package: '\(ex.localizedDescription)'", ex)
 
@@ -110,9 +112,13 @@ public class IOSFirmwareInstaller: NSObject {
         setState(.idle)
 
         let verdict: EIOSFirmwareInstallationVerdict = ThreadExecutionHelpers.EnsureExecutionOnMainUiThreadSync(work: { //10
-            _packageUploadProgress = PackageUploadProgress(imageSizes: images.map { $0.data.count })
+            _packageUploadProgress = PackageUploadProgress(imageSizes: imagesToInstall.images.map { $0.data.count })
 
-            _manager.start(images: images, using: firmwareUpgradeConfiguration!)
+            if imagesToInstall.soleSlotLinkedImages.isEmpty {
+                _manager.start(images: imagesToInstall.images, using: firmwareUpgradeConfiguration!)
+            } else {
+                startOnceNoImageTargetsAnActiveDirectXipSlot(imagesToInstall, firmwareUpgradeConfiguration!) //40
+            }
 
             return .success
         })
@@ -126,19 +132,80 @@ public class IOSFirmwareInstaller: NSObject {
         //
         //30  a zip package carries one image per core (image index and slot come from its manifest) whereas a raw .bin is a single image for the application core
         //    the images are prepared on the calling thread, before the main-ui-thread closure: unzipping and hashing can take a while and a bad package is the firmware's fault not the installer's
+        //
+        //40  only packages that pin an image to a single slot need to ask the device first   everything else starts right away exactly as before
+    }
+
+    /// The uploader sends no target slot, so on a Direct-XIP device an image always lands in the slot that is not running. An image linked for the running slot
+    /// would therefore be written to the other slot and the device could not boot it: such a package is refused before anything is uploaded.
+    /// If the device cannot tell its bootloader mode or its image list the upgrade starts anyway and the upgrade manager reports whatever goes wrong.
+    private func startOnceNoImageTargetsAnActiveDirectXipSlot(_ imagesToInstall: ImagesToInstall, _ configuration: FirmwareUpgradeConfiguration) { //must run on the main thread
+        let defaultManager = DefaultManager(transport: _transporter)
+        let imageManager = ImageManager(transport: _transporter)
+        defaultManager.logDelegate = self
+        imageManager.logDelegate = self
+
+        _preflightManagers = [defaultManager, imageManager] //00
+        _isPreflightOngoing = true
+
+        defaultManager.bootloaderInfo(query: .mode) { [weak self] response, error in //10
+            guard let self, self._isPreflightOngoing else { return } //20
+
+            guard error == nil, let response, response.rc.isSupported(), response.mode?.isDirectXIP == true else {
+                self.concludePreflightAndStart(imagesToInstall.images, configuration)
+                return
+            }
+
+            imageManager.list { [weak self] response, error in //10
+                guard let self, self._isPreflightOngoing else { return } //20
+
+                let activeSlots = (error == nil ? response?.images ?? [] : []).filter { $0.active }
+                let imageForActiveSlot = imagesToInstall.soleSlotLinkedImages.first { image in
+                    activeSlots.contains { Int($0.image) == image.image && Int($0.slot) == image.slot }
+                }
+
+                guard let imageForActiveSlot else {
+                    self.concludePreflightAndStart(imagesToInstall.images, configuration)
+                    return
+                }
+
+                self.concludePreflight()
+
+                let ex = ZipPackageError.imageTargetsTheActiveDirectXipSlot(image: imageForActiveSlot.image, slot: imageForActiveSlot.slot)
+                self.onError(.givenFirmwareIsUnhealthy, ex.errorDescription!, ex)
+            }
+        }
+
+        //00  the managers must outlive the requests they send
+        //10  the library delivers every response on the main thread
+        //20  a cancel() during the pre-flight wraps up the cancellation itself and the late answer of the device is ignored
+    }
+
+    private func concludePreflightAndStart(_ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
+        concludePreflight()
+
+        _manager.start(images: images, using: configuration)
+    }
+
+    private func concludePreflight() {
+        _isPreflightOngoing = false
+        _preflightManagers = []
     }
 
     /// A raw mcuboot .bin becomes the single application image (index 0, slot 1) and a zip package becomes every image its manifest lists.
-    private func resolveImagesToInstall(_ data: Data) throws -> [ImageManager.Image] {
+    private func resolveImagesToInstall(_ data: Data) throws -> ImagesToInstall {
         if !isZipArchive(data) {
-            return [
-                ImageManager.Image( //20
-                        image: 0,
-                        slot: 1,
-                        hash: try McuMgrImage(data: data).hash,
-                        data: data
-                )
-            ]
+            return ImagesToInstall(
+                    images: [
+                        ImageManager.Image( //20
+                                image: 0,
+                                slot: 1,
+                                hash: try McuMgrImage(data: data).hash,
+                                data: data
+                        )
+                    ],
+                    soleSlotLinkedImages: [] // a raw .bin says nothing about the slot it is linked for
+            )
         }
 
         return try extractImagesOfZipPackage(data)
@@ -151,7 +218,7 @@ public class IOSFirmwareInstaller: NSObject {
                 && Array(data.prefix(zipLocalFileHeaderSignature.count)) == zipLocalFileHeaderSignature
     }
 
-    private func extractImagesOfZipPackage(_ data: Data) throws -> [ImageManager.Image] {
+    private func extractImagesOfZipPackage(_ data: Data) throws -> ImagesToInstall {
         let workingFolderUrl = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: workingFolderUrl, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: workingFolderUrl) } // the package reads every image into memory so the folder can go right away
@@ -159,22 +226,20 @@ public class IOSFirmwareInstaller: NSObject {
         let zipFileUrl = workingFolderUrl.appendingPathComponent("package.zip") // the library tells the file type apart by its extension
         try data.write(to: zipFileUrl, options: .atomic)
 
-        let package = try McuMgrPackage(from: zipFileUrl) //10
+        let package = try McuMgrPackage(from: zipFileUrl)
         if package.images.isEmpty {
             throw McuMgrPackage.Error.manifestImageNotFound
         }
 
-        try package.ensureIsSafeToInstall()
+        let imagesToInstall = try package.resolveImagesSafeToInstall()
 
         emitLogEntry(
-                "[IOSFI.EIOZP.010] the zip package carries \(package.images.count) image(s): \(package.images.map { "image \($0.image) slot \($0.slot)" }.joined(separator: ", "))",
+                "[IOSFI.EIOZP.010] the zip package carries \(imagesToInstall.images.count) image(s): \(imagesToInstall.images.map { "image \($0.image) slot \($0.slot)" }.joined(separator: ", "))",
                 "firmware-installer",
                 iOSMcuManagerLibrary.McuMgrLogLevel.info.name
         )
 
-        return package.images
-
-        //10  the library unzips into a folder of its own under Caches and removes the files it read but never that folder: an unreadable package leaves its files there until the OS purges the cache
+        return imagesToInstall
     }
 
     private func ensureFirmwareUpgradeManagerIsInitializedExactlyOnce() {
@@ -304,7 +369,29 @@ public class IOSFirmwareInstaller: NSObject {
     public func cancel() {
         setState(.cancelling) //order
 
+        if cancelPreflightIfOngoing() { //order
+            return
+        }
+
         _manager?.cancel() //order
+    }
+
+    /// The upgrade manager has not started yet while the pre-flight waits for the device so the cancellation is wrapped up here, just like the manager would.
+    private func cancelPreflightIfOngoing() -> Bool {
+        let wasOngoing = ThreadExecutionHelpers.EnsureExecutionOnMainUiThreadSync(work: { () -> Bool in
+            if !_isPreflightOngoing {
+                return false
+            }
+
+            concludePreflight()
+            return true
+        })
+
+        if wasOngoing {
+            upgradeDidCancel(state: .none)
+        }
+
+        return wasOngoing
     }
 
     @objc
@@ -632,6 +719,7 @@ enum ZipPackageError: Error, LocalizedError {
     case suitPackagesAreNotSupported
     case imagesShareTheSameHash(image: Int, otherImage: Int)
     case imageIndexIsNegative(image: Int)
+    case imageTargetsTheActiveDirectXipSlot(image: Int, slot: Int)
 
     var errorDescription: String? {
         switch self {
@@ -645,15 +733,28 @@ enum ZipPackageError: Error, LocalizedError {
             return "[IOSFI.EIOZP.050] the images for image \(image) and image \(otherImage) have the same hash: the upgrade manager tracks images by hash and could not tell them apart"
         case .imageIndexIsNegative(let image):
             return "[IOSFI.EIOZP.060] image index \(image) is negative: the uploader treats every index at or below zero as image 0"
+        case .imageTargetsTheActiveDirectXipSlot(let image, let slot):
+            return "[IOSFI.EIOZP.070] the only image of the package for image \(image) is linked for slot \(slot) which is the slot the device is running from: the uploader would write it to the other slot where it cannot boot"
         }
     }
 }
 
+/// The images to hand over to the upgrade manager, plus those of them which the device must be asked about first (see startOnceNoImageTargetsAnActiveDirectXipSlot()).
+struct ImagesToInstall {
+    let images: [ImageManager.Image]
+    let soleSlotLinkedImages: [ImageManager.Image] // the manifest pins each of them to a slot and the package has no other image for its image index
+
+    init(images: [ImageManager.Image], soleSlotLinkedImages: [ImageManager.Image]) {
+        self.images = images
+        self.soleSlotLinkedImages = soleSlotLinkedImages
+    }
+}
+
 extension McuMgrPackage {
-    /// The library finds each image file of a zip by a substring match on its name, and reads a manifest's image index and slot only when they are strings.
-    /// A package can therefore come back with the bytes of another file, or with two images aimed at the same core: neither may be installed.
-    /// The upgrade manager also tracks images by hash only and the uploader sends no image field for an index at or below zero, so packages that rely on either are refused too.
-    func ensureIsSafeToInstall() throws {
+    /// Refuses the packages the upgrade manager would install wrongly and returns the images to install.
+    /// The upgrade manager tracks images by hash only, the uploader sends no image field for an index at or below zero, and SUIT packages need a configuration the installer does not set up.
+    /// The size of each image is checked against its manifest entry and no two images may target the same image and slot, as a last line of defence against a package the library misread.
+    func resolveImagesSafeToInstall() throws -> ImagesToInstall {
         if isForSUIT { //the upload would go ahead without the upload-only mode and the settings-erasure restriction a suit package needs
             throw ZipPackageError.suitPackagesAreNotSupported
         }
@@ -672,16 +773,42 @@ extension McuMgrPackage {
         }
 
         guard let files = manifest?.files, files.count == images.count else {
-            return
+            return ImagesToInstall(images: images, soleSlotLinkedImages: [])
         }
 
         for (file, image) in zip(files, images) where file.size != image.data.count {
             throw ZipPackageError.imageDoesNotMatchItsManifestEntry(file: file.file, expectedBytes: file.size, foundBytes: image.data.count)
         }
 
+        let targetedImages = givingSlotsToSlotlessMcubootEntries(of: files)
+
         var targets = Set<String>()
-        for image in images where !targets.insert("\(image.image)/\(image.slot)").inserted {
+        for image in targetedImages where !targets.insert("\(image.image)/\(image.slot)").inserted {
             throw ZipPackageError.imagesShareTheSameTarget(image: image.image, slot: image.slot)
         }
+
+        let imageCountOfIndex = Dictionary(grouping: targetedImages, by: { $0.image }).mapValues { $0.count }
+        let soleSlotLinkedImages = zip(files, targetedImages)
+                .filter { file, image in file.declaredSlot != nil && imageCountOfIndex[image.image] == 1 }
+                .map { _, image in image }
+
+        return ImagesToInstall(images: targetedImages, soleSlotLinkedImages: soleSlotLinkedImages)
+    }
+
+    /// Packages from before nRF Connect SDK 3.0 list the two Direct-XIP variants of an image as "mcuboot" entries without a slot, and the library defaults both to slot 1.
+    /// Like Android (ZipPackage.java) such entries get slots 0, 1 ... in manifest order. A lone slotless entry keeps the default slot of the library.
+    private func givingSlotsToSlotlessMcubootEntries(of files: [McuMgrManifest.File]) -> [ImageManager.Image] {
+        let slotlessMcubootEntries = files.indices.filter { files[$0].content == .mcuboot && files[$0].declaredSlot == nil }
+        let slotlessMcubootEntriesOfIndex = Dictionary(grouping: slotlessMcubootEntries, by: { images[$0].image })
+
+        var targetedImages = images
+        for entries in slotlessMcubootEntriesOfIndex.values where entries.count >= 2 {
+            for (slot, entry) in entries.enumerated() {
+                let image = images[entry]
+                targetedImages[entry] = ImageManager.Image(name: image.name, image: image.image, slot: slot, content: image.content, hash: image.hash, data: image.data)
+            }
+        }
+
+        return targetedImages
     }
 }
