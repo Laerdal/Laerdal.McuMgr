@@ -187,8 +187,10 @@ public class IOSFirmwareInstaller: NSObject {
     private func concludePreflightAndStart(_ preflight: Preflight, _ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
         preflight.managers = []
 
-        let start = { [weak self] in
-            self?._manager.start(images: images, using: configuration)
+        let start: () -> Void = { [weak self] in
+            guard let self else { return }
+
+            self._manager.start(images: images, using: configuration)
         }
 
         if preflight.isPaused { //00
