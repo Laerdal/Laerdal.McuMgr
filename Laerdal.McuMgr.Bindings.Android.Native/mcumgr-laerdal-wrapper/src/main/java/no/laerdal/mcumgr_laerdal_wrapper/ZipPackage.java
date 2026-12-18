@@ -1,15 +1,15 @@
 package no.laerdal.mcumgr_laerdal_wrapper;
 
 import android.util.Pair;
-import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
-import com.google.gson.FieldNamingPolicy;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import no.nordicsemi.android.mcumgr.dfu.mcuboot.model.TargetImage;
 import no.nordicsemi.android.mcumgr.exception.McuMgrException;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,20 +20,44 @@ import java.util.zip.ZipInputStream;
 public final class ZipPackage {
     private static final String MANIFEST = "manifest.json";
 
-    @SuppressWarnings({"unused", "MismatchedReadAndWriteOfArray"})
-    @Keep
+    // parsed by hand with the android-builtin org.json so that the wrapper doesnt drag along any json-library that the nuget would have to embed
     private static class Manifest {
-        private int formatVersion;
-        private File[] files;
+        private final List<File> files = new ArrayList<>(2);
 
-        @Keep
         private static class File {
             private String type; // "application", "mcuboot", ...
-            private String version;
             private String file;
-            private int size;
-            private int imageIndex;
+            private int imageIndex; // 0 = not specified in the manifest
             private int slot = -1; // -1 = not specified in the manifest (NCS specifies it for every image of a direct-XIP package)
+
+            File() { // non-private on purpose   a private ctor would make javac emit a synthetic ZipPackage$1 accessor-class
+            }
+        }
+
+        @NonNull
+        static Manifest parse(@NonNull final byte[] rawJson) throws IOException {
+            try {
+                final JSONArray filesJson = new JSONObject(new String(rawJson, StandardCharsets.UTF_8)).optJSONArray("files");
+                if (filesJson == null)
+                    throw new IOException("Manifest '" + MANIFEST + "' doesn't contain a 'files' array");
+
+                final Manifest manifest = new Manifest();
+                for (int i = 0; i < filesJson.length(); i++) {
+                    final JSONObject fileJson = filesJson.getJSONObject(i);
+
+                    final File fileSpecs = new File();
+                    fileSpecs.type = fileJson.isNull("type") ? null : fileJson.optString("type");
+                    fileSpecs.file = fileJson.isNull("file") ? null : fileJson.optString("file");
+                    fileSpecs.imageIndex = fileJson.optInt("image_index", 0);
+                    fileSpecs.slot = fileJson.optInt("slot", -1);
+
+                    manifest.files.add(fileSpecs);
+                }
+
+                return manifest;
+            } catch (final JSONException ex) {
+                throw new IOException("Manifest '" + MANIFEST + "' is not valid json", ex);
+            }
         }
     }
 
@@ -56,11 +80,7 @@ public final class ZipPackage {
             final String name = validateFilename(ze.getName(), ".");
 
             if (name.equals(MANIFEST)) {
-                final Gson gson = new GsonBuilder()
-                        .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
-                        .create();
-
-                manifest = gson.fromJson(new InputStreamReader(zis), Manifest.class);
+                manifest = Manifest.parse(getData(zis));
 
             } else if (name.endsWith(".bin")) {
                 final byte[] content = getData(zis);

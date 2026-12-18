@@ -153,7 +153,7 @@
 
         <Delete Files="$(CoreAarLibrary)"/>
 
-        <!-- this builds mcumgr-laerdal-wrapper-release.aar     to make life easier we set +x permission on gradlew right before invoking it    note that in windows    -->
+        <!-- this builds mcumgr-laerdal-wrapper-release.aar     to make life easier we set +x permission on gradlew right before invoking it    note that in windows  -->
         <!-- its absolutely vital to invoke gradle inside (git-)bash and only after we have explicitly exported the JAVA_HOME="..." env-var because otherwise nothing -->
         <!-- will work   the exportBindingDependencies task exports the .jar files of the java-libs that we need to embed in the nuget (see NetX.targets)             -->
         <Exec WorkingDirectory="$(McuMgrLaerdalWrapperLibSourceDirectory)" Command="  bash  -c  ' $(_GradleEnvVarsBashSnippet)  &quot;$(_EffectiveGradlePath)&quot;   --version '                                                                                       "/>
