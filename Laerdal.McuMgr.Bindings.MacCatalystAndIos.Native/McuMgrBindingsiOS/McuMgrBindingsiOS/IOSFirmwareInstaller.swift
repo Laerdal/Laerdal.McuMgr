@@ -17,8 +17,8 @@ public class IOSFirmwareInstaller: NSObject {
     private var _lastBytesSentTimestamp: Date? = nil
     private var _packageUploadProgress = PackageUploadProgress()
 
-    private var _isPreflightOngoing = false //    both only touched on the main thread
-    private var _preflightManagers: [McuManager] = []
+    private var _preflight: Preflight? = nil // only touched on the main thread   set while the pre-flight waits for the device or while a pause holds back the upgrade it cleared
+
     @objc
     public init(_ cbPeripheral: CBPeripheral!, _ listener: IOSListenerForFirmwareInstaller!) {
         _listener = listener
@@ -137,7 +137,8 @@ public class IOSFirmwareInstaller: NSObject {
     }
 
     /// The uploader sends no target slot, so on a Direct-XIP device an image always lands in the slot that is not running. An image linked for the running slot
-    /// would therefore be written to the other slot and the device could not boot it: such a package is refused before anything is uploaded.
+    /// would therefore be written to the other slot and the device could not boot it: such a package is refused before anything is uploaded unless the running
+    /// slot already holds that very image (same hash), in which case the upgrade manager skips it anyway.
     /// If the device cannot tell its bootloader mode or its image list the upgrade starts anyway and the upgrade manager reports whatever goes wrong.
     private func startOnceNoImageTargetsAnActiveDirectXipSlot(_ imagesToInstall: ImagesToInstall, _ configuration: FirmwareUpgradeConfiguration) { //must run on the main thread
         let defaultManager = DefaultManager(transport: _transporter)
@@ -145,31 +146,31 @@ public class IOSFirmwareInstaller: NSObject {
         defaultManager.logDelegate = self
         imageManager.logDelegate = self
 
-        _preflightManagers = [defaultManager, imageManager] //00
-        _isPreflightOngoing = true
+        let preflight = Preflight(managers: [defaultManager, imageManager]) //00
+        _preflight = preflight
 
         defaultManager.bootloaderInfo(query: .mode) { [weak self] response, error in //10
-            guard let self, self._isPreflightOngoing else { return } //20
+            guard let self, self._preflight === preflight else { return } //20
 
             guard error == nil, let response, response.rc.isSupported(), response.mode?.isDirectXIP == true else {
-                self.concludePreflightAndStart(imagesToInstall.images, configuration)
+                self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
                 return
             }
 
             imageManager.list { [weak self] response, error in //10
-                guard let self, self._isPreflightOngoing else { return } //20
+                guard let self, self._preflight === preflight else { return } //20
 
                 let activeSlots = (error == nil ? response?.images ?? [] : []).filter { $0.active }
                 let imageForActiveSlot = imagesToInstall.soleSlotLinkedImages.first { image in
-                    activeSlots.contains { Int($0.image) == image.image && Int($0.slot) == image.slot }
+                    activeSlots.contains { Int($0.image) == image.image && Int($0.slot) == image.slot && Data($0.hash) != image.hash } //30
                 }
 
                 guard let imageForActiveSlot else {
-                    self.concludePreflightAndStart(imagesToInstall.images, configuration)
+                    self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
                     return
                 }
 
-                self.concludePreflight()
+                self._preflight = nil
 
                 let ex = ZipPackageError.imageTargetsTheActiveDirectXipSlot(image: imageForActiveSlot.image, slot: imageForActiveSlot.slot)
                 self.onError(.givenFirmwareIsUnhealthy, ex.errorDescription!, ex)
@@ -178,18 +179,27 @@ public class IOSFirmwareInstaller: NSObject {
 
         //00  the managers must outlive the requests they send
         //10  the library delivers every response on the main thread
-        //20  a cancel() during the pre-flight wraps up the cancellation itself and the late answer of the device is ignored
+        //20  a cancel() during the pre-flight wraps up the cancellation itself so the late answer of the device is ignored   so is the answer to a pre-flight
+        //    that got cancelled before a new installation began
+        //30  the image is already running in that slot so the upgrade manager will not upload it
     }
 
-    private func concludePreflightAndStart(_ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
-        concludePreflight()
+    private func concludePreflightAndStart(_ preflight: Preflight, _ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
+        preflight.managers = []
 
-        _manager.start(images: images, using: configuration)
-    }
+        let start = { [weak self] in
+            self?._manager.start(images: images, using: configuration)
+        }
 
-    private func concludePreflight() {
-        _isPreflightOngoing = false
-        _preflightManagers = []
+        if preflight.isPaused { //00
+            preflight.startHeldBackByPause = start
+            return
+        }
+
+        _preflight = nil
+        start()
+
+        //00  the upgrade manager ignores a pause() before it starts so a pause requested during the pre-flight holds back the start until resume()
     }
 
     /// A raw mcuboot .bin becomes the single application image (index 0, slot 1) and a zip package becomes every image its manifest lists.
@@ -353,14 +363,36 @@ public class IOSFirmwareInstaller: NSObject {
 
     @objc
     public func pause() {
-        _manager?.pause()
+        let isHeldInPreflight = ThreadExecutionHelpers.EnsureExecutionOnMainUiThreadSync(work: { () -> Bool in
+            guard let preflight = _preflight else { return false }
+
+            preflight.isPaused = true
+            return true
+        })
+
+        if !isHeldInPreflight {
+            _manager?.pause()
+        }
 
         setState(.paused);
     }
 
     @objc
     public func resume() {
-        _manager?.resume()
+        let wasHeldInPreflight = ThreadExecutionHelpers.EnsureExecutionOnMainUiThreadSync(work: { () -> Bool in
+            guard let preflight = _preflight else { return false }
+
+            preflight.isPaused = false
+            if let start = preflight.startHeldBackByPause { // the pre-flight already cleared the package while paused
+                _preflight = nil
+                start()
+            }
+            return true
+        })
+
+        if !wasHeldInPreflight {
+            _manager?.resume()
+        }
 
         setState(.uploading);
     }
@@ -376,14 +408,14 @@ public class IOSFirmwareInstaller: NSObject {
         _manager?.cancel() //order
     }
 
-    /// The upgrade manager has not started yet while the pre-flight waits for the device so the cancellation is wrapped up here, just like the manager would.
+    /// The upgrade manager has not started yet while the pre-flight waits for the device (or while a pause holds back the start) so the cancellation is wrapped up here, just like the manager would.
     private func cancelPreflightIfOngoing() -> Bool {
         let wasOngoing = ThreadExecutionHelpers.EnsureExecutionOnMainUiThreadSync(work: { () -> Bool in
-            if !_isPreflightOngoing {
+            if _preflight == nil {
                 return false
             }
 
-            concludePreflight()
+            _preflight = nil
             return true
         })
 
@@ -710,6 +742,17 @@ struct PackageUploadProgress {
         _currentImageIsFinished = bytesSent >= imageSize
 
         return (_bytesOfFinishedImages + bytesSent, _totalBytes)
+    }
+}
+
+/// One pre-flight of IOSFirmwareInstaller: compared by identity so the late answers to a cancelled pre-flight never touch the one of a newer installation.
+private final class Preflight {
+    var managers: [McuManager]
+    var isPaused = false
+    var startHeldBackByPause: (() -> Void)? = nil
+
+    init(managers: [McuManager]) {
+        self.managers = managers
     }
 }
 
