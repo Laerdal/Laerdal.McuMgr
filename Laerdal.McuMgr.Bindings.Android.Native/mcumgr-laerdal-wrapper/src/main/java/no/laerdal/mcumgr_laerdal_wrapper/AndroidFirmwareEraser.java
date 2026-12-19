@@ -3,15 +3,15 @@ package no.laerdal.mcumgr_laerdal_wrapper;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import androidx.annotation.NonNull;
-import io.runtime.mcumgr.McuMgrCallback;
-import io.runtime.mcumgr.McuMgrErrorCode;
-import io.runtime.mcumgr.McuMgrTransport;
-import io.runtime.mcumgr.ble.McuMgrBleTransport;
-import io.runtime.mcumgr.exception.McuMgrException;
-import io.runtime.mcumgr.managers.ImageManager;
-import io.runtime.mcumgr.response.HasReturnCode;
-import io.runtime.mcumgr.response.img.McuMgrImageResponse;
-import io.runtime.mcumgr.response.img.McuMgrImageStateResponse;
+import no.nordicsemi.android.mcumgr.McuMgrCallback;
+import no.nordicsemi.android.mcumgr.McuMgrErrorCode;
+import no.nordicsemi.android.mcumgr.McuMgrTransport;
+import no.nordicsemi.android.mcumgr.ble.McuMgrBleTransport;
+import no.nordicsemi.android.mcumgr.exception.McuMgrException;
+import no.nordicsemi.android.mcumgr.managers.ImageManager;
+import no.nordicsemi.android.mcumgr.response.HasReturnCode;
+import no.nordicsemi.android.mcumgr.response.img.McuMgrImageResponse;
+import no.nordicsemi.android.mcumgr.response.img.McuMgrImageStateResponse;
 import org.jetbrains.annotations.Contract;
 
 @SuppressWarnings("unused")

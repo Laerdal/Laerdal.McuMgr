@@ -3,9 +3,9 @@ namespace Laerdal.McuMgr.Common.Enums
     public enum EGlobalErrorCode //@formatter:off https://github.com/NordicSemiconductor/Android-nRF-Connect-Device-Manager/issues/201#issuecomment-2440126159
     {
         Unset   = -99, //this is our own to mark that we haven't received any error code from the device
-        Generic =  -1, //in case the underlying native code receives an exception other than io.runtime.mcumgr.exception.*Error
+        Generic =  -1, //in case the underlying native code receives an exception other than no.nordicsemi.android.mcumgr.exception.*Error
         
-        // must mirror  mcumgr-core/src/main/java/io/runtime/mcumgr/exception/McuMgrErrorException.java
+        // must mirror  mcumgr-core/src/main/java/no/nordicsemi/android/mcumgr/exception/McuMgrErrorException.java
         McuMgrErrorBeforeSmpV2_Ok                       =  000,
         McuMgrErrorBeforeSmpV2_Unknown                  =  001, //when uploading files to the device this error code means that the target file-path has one or more non-existent directories in it
         McuMgrErrorBeforeSmpV2_NoMemory                 =  002,

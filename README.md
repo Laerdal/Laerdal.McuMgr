@@ -63,12 +63,12 @@ The following types of operations are supported on devices running on Nordic's n
 
 ## ✅ Nuget Official Platform-Support Matrix
 
-Note that even though the Laerdal.McuMgr.Bindings.* have been built on dotnet8 using Android-SDK=34 and iPhoneOS-SDK=17.0 the generated nugets have been tested and they do work
-even on Dotnet10 MAUI-Apps that target Android-SDK=36 and iOS-SDK=18.5 in the csproj.
+Note that the Laerdal.McuMgr.Bindings.* nugets are built on dotnet10 using Android-SDK=36 (Nordic McuMgr-Android 3.4.x) and iPhoneOS-SDK=26.x. Consuming apps must target dotnet10+
+(the Android bindings depend on KotlinX.Coroutines 1.11+ whose Xamarin nugets require dotnet10).
 
-| Stack     | Android                                                                    | iOS                                       | MacCatalyst (MacOS / iPad / iOS)                 | Windows / UWP (NetStandard2.0) |
+| Stack     | Android                                                                    | iOS                                       | MacCatalyst (MacOS / iPad / iOS)                 | Windows (net10.0)              |
 |-----------|----------------------------------------------------------------------------|-------------------------------------------|--------------------------------------------------|--------------------------------|   
-| DotNet 8+ | ✅ Min 5.0 / Recommended 11.0+ / Max 16.0 <br/> (api-levels: 20 / 30 / 36) | ✅ 14.5+ <br/> ( sdk: iphoneos-sdk 18.1 ) | ✅ 14.6+ <br/> ( MacOS: 14.6+, iOS/iPadOS: 13+ ) | 🚧 (Much much later ...)       | 
+| DotNet 10+ | ✅ Min 5.0 / Recommended 11.0+ / Max 16.0 <br/> (api-levels: 21 / 30 / 36) | ✅ 14.5+ <br/> ( sdk: iphoneos-sdk 26.2 ) | ✅ 15.0+ <br/> ( MacOS: 14.6+, iOS/iPadOS: 15+ ) | 🚧 (Much much later ...)       | 
 
 (*) Note: Android16 with 16kb-mem-pages disabled should work just fine and it has been tested. Android16 with 16kb-mem-pages enabled should work but it hasn't been tested thoroughly enough just yet. If you face issues make sure to report them!
 
@@ -126,7 +126,7 @@ Add the following Nuget packages.
        Laerdal.McuMgr.Bindings.iOS                 (only add this to those projects of yours that target iOS)
        Laerdal.McuMgr.Bindings.Android             (only add this to those projects of yours that target Android)
        Laerdal.McuMgr.Bindings.MacCatalyst         (only add this to those projects of yours that target MacCatalyst aka MacDesktop+iPad)
-       Laerdal.McuMgr.Bindings.NetStandard (WIP!)  (only add this to those projects of yours that target Windows/UWP)
+       Laerdal.McuMgr.Bindings.NetStandard (WIP!)  (only add this to those projects of yours that target Windows - the package keeps its name but targets net10.0)
 
 Make sure to always get the latest versions of the above packages.
 
@@ -152,6 +152,12 @@ Make sure to always get the latest versions of the above packages.
 
           Just be sure to pay attention to the logs for anything that looks fishy in your event-handling logic.
 
+       3. The nugets don't add any Bluetooth permissions to the manifest of your app: declare and request the ones your app
+          needs yourself (BLUETOOTH_CONNECT on Android 12+). Since Nordic 3.x, if your devices use MCUboot's 'Firmware Loader'
+          mode then the firmware-installer has to scan for the device after resetting it into that mode (it advertises with
+          a new address), so your app must also declare and be granted BLUETOOTH_SCAN:
+
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
 ```csharp
 
 private Laerdal.McuMgr.FirmwareInstallation.IFirmwareInstaller _firmwareInstaller;
@@ -1011,7 +1017,7 @@ To build the nugets from source follow these instructions:
 git   clone   git@github.com:Laerdal-Medical/Laerdal.McuMgr.git    mcumgr.mst
 ```
 
-#### 2) Make sure you have .Net8 and .Net-Framework 4.8+ installed on your machine along with the workloads for maui, android and ios
+#### 2) Make sure you have .Net10 and .Net-Framework 4.8+ installed on your machine along with the workloads for maui, android and ios
 
 ```bash
 # cd into the root folder of the repo
@@ -1079,9 +1085,13 @@ maui-tizen                 8.0.61/8.0.100         SDK 8.0.300
 maui-windows               8.0.61/8.0.100         SDK 8.0.300, VS 17.10.35027.167
 ```
 
-#### 3) Make sure that Java17 is installed on your machine along with Gradle 7.6 (Gradle 8.x or above will NOT work!)
+#### 3) Make sure that Java17 is installed on your machine along with Gradle 9.6+
 
-On a MacOS you can install Java17 and Gradle 7.6 using 'brew' like so:
+The android native-libs get built with the Android-Gradle-Plugin 9.x through the gradle-wrapper (pinned to Gradle 9.9.3). Any Gradle 9.6+ installation can be used
+to bootstrap the gradle-wrapper. You can override the auto-detected paths via `-p:Laerdal_Gradle_Home=...`, `-p:Laerdal_Gradle_Path=...` and `-p:Laerdal_Java_Home=...`
+(on Windows the build will auto-detect `C:\ProgramData\chocolatey\lib\gradle\tools\gradle-9.9.3` and the Microsoft OpenJDK 17 installations).
+
+On a MacOS you can install Java17 and Gradle 9.x using 'brew' like so:
 
 ```bash
 # brew will install the latest version of jdk17 under '/Library/Java/JavaVirtualMachines/microsoft-17.jdk/Contents/Home'
@@ -1092,16 +1102,25 @@ On a MacOS you can install Java17 and Gradle 7.6 using 'brew' like so:
 # also note that if you use a flaky antivirus then your openjdk installation might get silently deleted by it behind your back!
 #
 brew install --cask microsoft-openjdk@17
-brew install gradle@7
+brew install gradle
 ```
 
 #### 4) Make sure you have installed Android SDKs starting from 31 up. You will need to install them using the Visual Studio installer. If you use Rider you will need to install them a second time using the Rider Android SDK manager too!
 
 #### 5) Set MSBuild version to ver.17+
 
-#### 6) On Mac make sure to install XCode 16.2 (16.3 doesn't work atm - if you have multiple XCodes installed then make 16.2 the default by running 'sudo xcode-select --switch /Applications/Xcode_16.2.app/Contents/Developer' assuming that xcode 16.2 is installed in that fs-path).
+#### 6) On Mac make sure to install XCode 26.2 (if you have multiple XCodes installed then make 26.2 the default by running 'sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer' assuming that xcode 26.2 is installed in that fs-path).
 
-Note that if you try to build through Jetbrains Rider IDE you must first restart the IDE after switching XCode version to 16.2 so that Rider can really pick-up the new XCode path properly!
+Note that if you try to build through Jetbrains Rider IDE you must first restart the IDE after switching XCode version to 26.2 so that Rider can really pick-up the new XCode path properly!
+
+On Mac you also need the dotnet-tool flavour of 'sharpie' (the legacy 'objectivesharpie' cask cannot parse the XCode 26 SDK headers). Use the same version as `Laerdal.Scripts/Laerdal.SetupBuildEnvironment.sh` and make sure the global dotnet-tools folder is in your PATH:
+
+```bash
+dotnet tool update --global Sharpie.Bind.Tool --version 27.3.0.74   # installs it if it's missing
+
+export PATH="$HOME/.dotnet/tools:$PATH"   # add this to your ~/.zprofile too
+sharpie --version
+```
 
 #### 7) On Windows you will probably have to also enable in the OS (registry) 'Long Path Support' otherwise the build will most probably fail due to extremely long paths being involved during the build process.
 

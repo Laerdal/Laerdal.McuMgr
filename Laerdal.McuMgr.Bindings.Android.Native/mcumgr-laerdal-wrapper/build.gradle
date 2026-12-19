@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     id 'com.android.library'
 }
@@ -5,55 +7,149 @@ plugins {
 tasks.register('prepareKotlinBuildScriptModel') { //keep this to dodge a stupid error with the latest versions of kotlin and android-plugin
 }
 
-tasks.register('wrapper', Wrapper) {
-    gradleVersion = '7.6.6'
-}
-
 android {
-    namespace "no.laerdal.mcumgr_laerdal_wrapper" // per https://developer.android.com/studio/build/configure-app-module#set-namespace
+    namespace = "no.laerdal.mcumgr_laerdal_wrapper" // per https://developer.android.com/studio/build/configure-app-module#set-namespace
 
-    //noinspection GradleDependency
-    compileSdk 34 // its best to keep this always aligned with the <TargetPlatformVersion> in the .csproj file and with BINDINGS_ANDROID___DOTNET_TARGET_PLATFORM_VERSION at the top of the github actions .yml file
+    // nordic mcumgr 3.4.1 declares minCompileSdk=37 in its aar-metadata so we have to compile against android-37 even though the dotnet side
+    // (net10.0-android) binds against android-36   this is safe because neither the wrapper nor the nordic libs reference any api above 36
+    // (verified via bytecode scan against android-36/android.jar)   keep lint/testOptions targetSdk aligned with the <TargetPlatformVersion>
+    // in the .csproj file and with BINDINGS_ANDROID___DOTNET_TARGET_PLATFORM_VERSION at the top of the github actions .yml file
+    compileSdk = 37
 
     defaultConfig {
-        minSdk 21 //noinspection OldTargetApi
-        targetSdk 34 // its best to keep this always aligned with the <TargetPlatformVersion> in the .csproj file and with BINDINGS_ANDROID___DOTNET_TARGET_PLATFORM_VERSION at the top of the github actions .yml file
+        minSdk = 21
 
         consumerProguardFiles "consumer-rules.pro"
     }
 
+    // AGP9 no longer supports targetSdk in the defaultConfig of libraries   it only affects lint and instrumented tests anyway
+    lint {
+        targetSdk = 36 // keep aligned with the <TargetPlatformVersion> in the .csproj file
+    }
+
+    testOptions {
+        targetSdk = 36 // keep aligned with the <TargetPlatformVersion> in the .csproj file
+    }
+
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled = false
             consumerProguardFiles 'proguard-rules.pro'
         }
 
         debug {
-            minifyEnabled false
+            minifyEnabled = false
         }
     }
 
     compileOptions {
-        // sourceCompatibility JavaVersion.VERSION_11
-        // targetCompatibility JavaVersion.VERSION_11
+        // we deliberately stick to java 1.8 bytecode because the dotnet binding tooling has trouble with newer bytecode versions
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
 
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+    // AGP9 no longer generates BuildConfig by default   we keep generating it because the dotnet bindings have always exposed it as the public
+    // class Laerdal.McuMgr.Bindings.Android.BuildConfig and we dont want to break the public api of the nuget
+    buildFeatures {
+        buildConfig = true
     }
 }
 
 dependencies {
-    // you can always consult   gradle/libs.versions.toml
+    // to get a full list of dependencies you can run './gradlew :mcumgr-laerdal-wrapper:dependencies --configuration releaseRuntimeClasspath'
+    //
+    // note that the wrapper must not depend on any java-library that is not embedded in the nuget (see 'bindingDependencies' below) otherwise apps
+    // will crash at runtime with NoClassDefFoundError   this is why the zip-manifest is parsed via the android-builtin org.json instead of gson
 
-    // to get a full list of dependencies you can also run 'sudo ./gradlew app:dependencies --scan'
-    implementation group: 'com.google.code.gson', name: 'gson', version: '2.13.2'
+    // the wrapper uses org.jetbrains.annotations.NotNull as a type-use annotation (needs 20+)   nordic 3.x only pulls it in at runtime-scope so we declare it
+    // explicitly (aligned with the version nordic itself uses) instead of relying on whatever happens to leak into the compile-classpath
+    compileOnly 'org.jetbrains:annotations:26.1.0'
 
-    implementation 'androidx.appcompat:appcompat:1.7.1'
-    implementation 'no.nordicsemi.android:mcumgr-ble:2.7.4'
-    implementation 'no.nordicsemi.android:mcumgr-core:2.7.4'
-    implementation 'com.google.android.material:material:1.12.0'
+    // @NonNull/@Keep are compile-time only (class-retention) so there is no need to drag the whole of appcompat/material into the dependency-graph for them
+    compileOnly 'androidx.annotation:annotation:1.11.0'
+
+    implementation 'no.nordicsemi.android:mcumgr-ble:3.4.1'
+    implementation 'no.nordicsemi.android:mcumgr-core:3.4.1'
 }
 
-// repositories {
-//    mavenCentral()
-// }
+// the java-libraries that the dotnet bindings must embed next to mcumgr-laerdal-wrapper.aar (see Laerdal.McuMgr.Bindings.Android.NetX.targets)
+//
+// their versions are dictated solely by what gradle resolves for the wrapper itself (see dependencies above) so that the .jars we embed in the nuget
+// are guaranteed to match the ones the wrapper was compiled against   kotlin-stdlib and kotlinx-coroutines are deliberately omitted because they are
+// provided by the Xamarin.Kotlin.StdLib and Xamarin.KotlinX.Coroutines.Android nugets referenced by the .csproj
+def bindingDependencies = [
+        'org.slf4j:slf4j-api'                                      : 'slf4j-api.jar',
+
+        'com.fasterxml.jackson.core:jackson-core'                  : 'jackson-core.jar',
+        'com.fasterxml.jackson.core:jackson-databind'              : 'jackson-databind.jar',
+        'com.fasterxml.jackson.core:jackson-annotations'           : 'jackson-annotations.jar',
+        'com.fasterxml.jackson.dataformat:jackson-dataformat-cbor' : 'jackson-dataformat-cbor.jar',
+
+        'no.nordicsemi.android:ble'                                : 'nordicsemi-android-ble.jar',
+        'no.nordicsemi.android:mcumgr-ble'                         : 'nordicsemi-android-mcumgr-ble.jar',
+        'no.nordicsemi.android:mcumgr-core'                        : 'nordicsemi-android-mcumgr-core.jar',
+]
+
+tasks.register('exportBindingDependencies') {
+    group = 'laerdal'
+    description = 'Exports the .jar files of the java-libraries that the dotnet bindings need to embed (aar dependencies get their classes.jar extracted)'
+
+    def resolvedArtifacts = configurations.named('releaseRuntimeClasspath').flatMap { it.incoming.artifacts.resolvedArtifacts }
+    def outputDirectory = layout.buildDirectory.dir('outputs/binding-dependencies')
+
+    inputs.files(configurations.named('releaseRuntimeClasspath'))
+    outputs.dir(outputDirectory)
+
+    doLast {
+        def outDir = outputDirectory.get().asFile
+
+        outDir.deleteDir()
+        outDir.mkdirs()
+
+        def exported = [:]
+        resolvedArtifacts.get().each { artifact ->
+            def id = artifact.id.componentIdentifier
+            if (!(id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)) {
+                return
+            }
+
+            def targetFileName = bindingDependencies["${id.group}:${id.module}".toString()]
+            if (targetFileName == null) {
+                return
+            }
+
+            def targetFile = new File(outDir, targetFileName)
+            if (artifact.file.name.endsWith('.aar')) {
+                new ZipFile(artifact.file).withCloseable { zip ->
+                    def classesJarEntry = zip.getEntry('classes.jar')
+                    if (classesJarEntry == null) {
+                        throw new GradleException("[LMM.EBD.010] '${artifact.file}' does not contain a classes.jar")
+                    }
+
+                    zip.getInputStream(classesJarEntry).withCloseable { input -> targetFile.withOutputStream { output -> output << input } }
+
+                    // the consumer r8/proguard rules of the aar (fex the jackson keep-rules of mcumgr-core) must travel along with the .jar
+                    // otherwise apps that enable r8 will strip/obfuscate classes that the nordic libs access via reflection
+                    def proguardEntry = zip.getEntry('proguard.txt')
+                    if (proguardEntry != null) {
+                        def proguardFile = new File(outDir, targetFileName.replaceAll(/\.jar$/, '.proguard.txt'))
+                        zip.getInputStream(proguardEntry).withCloseable { input -> proguardFile.withOutputStream { output -> output << input } }
+                    }
+                }
+            } else {
+                targetFile.bytes = artifact.file.bytes
+            }
+
+            exported["${id.group}:${id.module}".toString()] = "${id.version}".toString()
+        }
+
+        def missing = bindingDependencies.keySet() - exported.keySet()
+        if (!missing.isEmpty()) {
+            throw new GradleException("[LMM.EBD.020] The following binding-dependencies were not found in releaseRuntimeClasspath: ${missing}")
+        }
+
+        def manifest = exported.sort().collect { k, v -> "${k}:${v} -> ${bindingDependencies[k]}" }
+        new File(outDir, 'binding-dependencies.txt').text = manifest.join('\n') + '\n'
+        manifest.each { logger.lifecycle("** [exportBindingDependencies] ${it}") }
+    }
+}

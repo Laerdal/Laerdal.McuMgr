@@ -3,12 +3,12 @@ package no.laerdal.mcumgr_laerdal_wrapper;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import androidx.annotation.NonNull;
-import io.runtime.mcumgr.ble.McuMgrBleTransport;
-import io.runtime.mcumgr.exception.McuMgrException;
-import io.runtime.mcumgr.managers.FsManager;
-import io.runtime.mcumgr.transfer.FileUploader;
-import io.runtime.mcumgr.transfer.TransferController;
-import io.runtime.mcumgr.transfer.UploadCallback;
+import no.nordicsemi.android.mcumgr.ble.McuMgrBleTransport;
+import no.nordicsemi.android.mcumgr.exception.McuMgrException;
+import no.nordicsemi.android.mcumgr.managers.FsManager;
+import no.nordicsemi.android.mcumgr.transfer.FileUploader;
+import no.nordicsemi.android.mcumgr.transfer.TransferController;
+import no.nordicsemi.android.mcumgr.transfer.UploadCallback;
 import no.nordicsemi.android.ble.ConnectionPriorityRequest;
 import org.jetbrains.annotations.Contract;
 

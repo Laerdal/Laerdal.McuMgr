@@ -7,17 +7,17 @@
 
         <LangVersion>10.0</LangVersion>
 
-        <TargetFramework>net8.0-android</TargetFramework>
+        <TargetFramework>net10.0-android</TargetFramework>
 
-        <IsNet8 Condition="               '$(TargetFramework.ToLower().StartsWith(net8))' == 'true'          ">true</IsNet8>
-        <IsNetX Condition="               '$(IsNet8)' == 'true'                                              ">true</IsNetX>
+        <IsNet10 Condition="              '$(TargetFramework.ToLower().StartsWith(net10))' == 'true'         ">true</IsNet10>
+        <IsNetX Condition="               '$(IsNet10)' == 'true'                                             ">true</IsNetX>
 
         <!-- keep this sort of parameterization around because it will be very difficult to reintroduce it if we add more target-frameworks in the future -->
         <ShouldBuildNativeLibraries Condition=" '$(IsNetX)' == 'true' ">true</ShouldBuildNativeLibraries>
 
-        <!-- net8 supports android13 and it corresponds to android-api level 34.0    notice that the ordering of the following evaluations is important! -->
+        <!-- net10 supports android16 and it corresponds to android-api level 36.0    notice that the ordering of the following evaluations is important! -->
         <TargetPlatformVersion Condition="      '$(IsNetX)' == 'true'   and   '$(Laerdal_Bindings_Android___DotnetTargetPlatformVersion)' != '' ">$(Laerdal_Bindings_Android___DotnetTargetPlatformVersion)</TargetPlatformVersion>
-        <TargetPlatformVersion Condition="      '$(IsNetX)' == 'true'   and   '$(TargetPlatformVersion)' == ''                                  ">34</TargetPlatformVersion>
+        <TargetPlatformVersion Condition="      '$(IsNetX)' == 'true'   and   '$(TargetPlatformVersion)' == ''                                  ">36</TargetPlatformVersion>
         <SupportedOSPlatformVersion Condition=" '$(IsNetX)' == 'true'                                                                           ">21</SupportedOSPlatformVersion>
         
         <DebugType>pdbonly</DebugType>
@@ -114,7 +114,7 @@
         <Message Importance="High" Text="BuildingProject:  '$(BuildingProject)'  "/>
         <Message Importance="High" Text="MSBuildNodeCount: '$(MSBuildNodeCount)' "/>
 
-        <Message Importance="High" Text="IsNet8:             '$(IsNet8)'             "/>
+        <Message Importance="High" Text="IsNet10:            '$(IsNet10)'            "/>
         <Message Importance="High" Text="IsNetX:             '$(IsNetX)'             "/>
         <Message Importance="High" Text="AndroidApplication: '$(AndroidApplication)' "/>
 
@@ -126,7 +126,7 @@
 
     <!-- considering the highly customized nature of the build system we need to ensure that parallelization is turned off otherwise we will end up with   -->
     <!-- cryptic errors in azure due to target-frameworks trying to build themselves in parallel thus stepping onto eachothers toes    thats because the   -->
-    <!-- intended way of building stuff is to let net8.0-android build the android libs and once that is done then and only then proceed to any additional -->
+    <!-- intended way of building stuff is to let net10.0-android build the android libs and once that is done then and only then proceed to any additional -->
     <!-- target-frameworks which will find the .aar and .jars already in place                                                                             -->
     <Target Name="EnsureThatParallelizedBuildingIsDisabled"
             Condition=" '$(BuildingProject)' == 'true' "
@@ -146,10 +146,10 @@
         <!-- these dependencies have been field-tested and are known to work at least as far back as Android 10.0 -->
         <PackageReference Include="Xamarin.AndroidX.Core" Version="1.17.0.0" PrivateAssets="All" />
 
-        <!-- the mcumgr-file-uploading aspect KotlinX.Coroutines jars with version 1.7+ -->
-        <!-- to work as intended otherwise we get missing symbols errors in runtime     -->
-        <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.2.21" />
-        <PackageReference Include="Xamarin.KotlinX.Coroutines.Android" Version="1.10.2.1" />
+        <!-- nordic's mcumgr 3.x needs KotlinX.Coroutines 1.11+ (it invokes the static Job.cancel$default() which was introduced in 1.11)  -->
+        <!-- otherwise we get missing-symbol errors in runtime   coroutines 1.11.x in turn requires net10 (the 1.11.x nugets dont target net8) -->
+        <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
+        <PackageReference Include="Xamarin.KotlinX.Coroutines.Android" Version="1.11.0.1" />
     </ItemGroup>
 
 </Project>
