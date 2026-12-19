@@ -222,6 +222,7 @@ public class IOSFirmwareInstaller: NSObject {
     }
 
     /// SMPv1 devices answer an unknown command with rc 'unsupported' while SMPv2 devices answer an unknown query of a known command with an OS-group error.
+    /// 'queryNoValidResponse' is not among them: the device knows the query but has no value to give, which says nothing about Direct-XIP.
     private static func isUnsupportedModeQueryAnswer(_ response: BootloaderInfoResponse) -> Bool {
         if !response.rc.isSupported() {
             return true
@@ -231,7 +232,7 @@ public class IOSFirmwareInstaller: NSObject {
             return false
         }
 
-        return osError == .queryNotRecognized || osError == .queryNoValidResponse
+        return osError == .queryNotRecognized
     }
 
     private func concludePreflightAndStart(_ preflight: Preflight, _ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
