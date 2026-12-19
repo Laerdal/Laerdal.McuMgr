@@ -167,7 +167,7 @@ public class IOSFirmwareInstaller: NSObject {
 
             if let refusal = response.getError() {
                 if IOSFirmwareInstaller.isUnsupportedModeQueryAnswer(response) { //60
-                    self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
+                    self.concludePreflightAndStart(preflight, imagesToInstall, configuration)
                 } else {
                     failPreflight("[IOSFI.SONITAADXS.005] The device refused to tell its bootloader mode: '\(refusal.localizedDescription)'", refusal)
                 }
@@ -180,7 +180,7 @@ public class IOSFirmwareInstaller: NSObject {
             }
 
             guard mode.isDirectXIP else {
-                self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
+                self.concludePreflightAndStart(preflight, imagesToInstall, configuration)
                 return
             }
 
@@ -198,7 +198,7 @@ public class IOSFirmwareInstaller: NSObject {
                 }
 
                 guard let imageForActiveSlot else {
-                    self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
+                    self.concludePreflightAndStart(preflight, imagesToInstall, configuration)
                     return
                 }
 
@@ -235,24 +235,21 @@ public class IOSFirmwareInstaller: NSObject {
         return osError == .queryNotRecognized
     }
 
-    private func concludePreflightAndStart(_ preflight: Preflight, _ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
+    private func concludePreflightAndStart(_ preflight: Preflight, _ imagesToInstall: ImagesToInstall, _ configuration: FirmwareUpgradeConfiguration) {
         preflight.managers = []
 
-        let start: () -> Void = { [weak self] in
-            guard let self else { return }
-
-            self._manager.start(images: images, using: configuration)
-        }
-
         if preflight.isPaused { //00
-            preflight.startHeldBackByPause = start
+            preflight.startHeldBackByPause = { [weak self] in
+                self?.startOnceNoImageTargetsAnActiveDirectXipSlot(imagesToInstall, configuration)
+            }
             return
         }
 
         _preflight = nil
-        start()
+        _manager.start(images: imagesToInstall.images, using: configuration)
 
-        //00  the upgrade manager ignores a pause() before it starts so a pause requested during the pre-flight holds back the start until resume()
+        //00  the upgrade manager ignores a pause() before it starts so a pause requested during the pre-flight holds back the start until resume() which then
+        //    repeats the pre-flight instead of reusing its verdict: a Direct-XIP device may have switched the slot it runs from in the meantime
     }
 
     /// A raw mcuboot .bin becomes the single application image (index 0, slot 1) and a zip package becomes every image its manifest lists.
@@ -440,7 +437,7 @@ public class IOSFirmwareInstaller: NSObject {
             guard let preflight = _preflight else { return false }
 
             preflight.isPaused = false
-            if let start = preflight.startHeldBackByPause { // the pre-flight already cleared the package while paused
+            if let start = preflight.startHeldBackByPause { // the pre-flight finished while paused so it gets repeated now
                 _preflight = nil
                 start()
             }
