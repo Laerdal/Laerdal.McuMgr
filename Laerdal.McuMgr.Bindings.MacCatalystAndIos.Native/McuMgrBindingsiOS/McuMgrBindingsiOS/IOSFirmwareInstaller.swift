@@ -140,7 +140,7 @@ public class IOSFirmwareInstaller: NSObject {
     /// would therefore be written to the other slot and the device could not boot it: such a package is refused before anything is uploaded unless the running
     /// slot already holds that very image (same hash), in which case the upgrade manager skips it anyway.
     /// If the device explicitly doesn't support the bootloader-mode query, or reports a mode other than Direct-XIP, the upgrade starts and the upgrade manager reports
-    /// whatever goes wrong. Any other outcome (no answer, a refusal, an answer without a mode, or a Direct-XIP device that doesn't list its images) fails the installation.
+    /// whatever goes wrong. Any other outcome (no answer, a refusal, an answer without a mode, or a Direct-XIP device that doesn't list its images or marks none of the slots of an image to install as active) fails the installation.
     private func startOnceNoImageTargetsAnActiveDirectXipSlot(_ imagesToInstall: ImagesToInstall, _ configuration: FirmwareUpgradeConfiguration) { //must run on the main thread
         let defaultManager = DefaultManager(transport: _transporter)
         let imageManager = ImageManager(transport: _transporter)
@@ -193,6 +193,15 @@ public class IOSFirmwareInstaller: NSObject {
                 }
 
                 let activeSlots = listedImages.filter { $0.active }
+                let imageWithUnknownActiveSlot = imagesToInstall.soleSlotLinkedImages.first { image in
+                    listedImages.contains { Int($0.image) == image.image } && !activeSlots.contains { Int($0.image) == image.image } //35
+                }
+
+                if let imageWithUnknownActiveSlot {
+                    failPreflight("[IOSFI.SONITAADXS.012] Failed to verify the slot the Direct-XIP device is running image \(imageWithUnknownActiveSlot.image) from because it marked none of the image's slots as active", nil)
+                    return
+                }
+
                 let imageForActiveSlot = imagesToInstall.soleSlotLinkedImages.first { image in
                     activeSlots.contains { Int($0.image) == image.image && Int($0.slot) == image.slot && Data($0.hash) != image.hash } //40
                 }
@@ -215,6 +224,7 @@ public class IOSFirmwareInstaller: NSObject {
         //    that got cancelled before a new installation began
         //30  once the device is known to be Direct-XIP the upgrade must not start blind: should the upgrade manager's own listing succeed later on it would
         //    still upload an image linked for the running slot into the other one   an image index the device doesn't list at all has no running slot to clash with
+        //35  a listed image index without an active slot hides the running slot just like a missing listing does   so it must not start blind either
         //40  the image is already running in that slot so the upgrade manager will not upload it
         //50  a timeout or transport error says nothing about the mode and the upgrade manager would then start without the slot check   so the pre-flight
         //    fails instead (the upgrade manager asks for the mode itself afterwards but it doesn't refuse an image linked for the running slot even if it learns of Direct-XIP)
