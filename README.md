@@ -1113,6 +1113,15 @@ brew install gradle
 
 Note that if you try to build through Jetbrains Rider IDE you must first restart the IDE after switching XCode version to 26.2 so that Rider can really pick-up the new XCode path properly!
 
+On Mac you also need the dotnet-tool flavour of 'sharpie' (the legacy 'objectivesharpie' cask cannot parse the XCode 26 SDK headers). Use the same version as `Laerdal.Scripts/Laerdal.SetupBuildEnvironment.sh` and make sure the global dotnet-tools folder is in your PATH:
+
+```bash
+dotnet tool update --global Sharpie.Bind.Tool --version 27.3.0.74   # installs it if it's missing
+
+export PATH="$HOME/.dotnet/tools:$PATH"   # add this to your ~/.zprofile too
+sharpie --version
+```
+
 #### 7) On Windows you will probably have to also enable in the OS (registry) 'Long Path Support' otherwise the build will most probably fail due to extremely long paths being involved during the build process.
 
 #### 8) Open 'Laerdal.McuMgr.sln' and build it.
