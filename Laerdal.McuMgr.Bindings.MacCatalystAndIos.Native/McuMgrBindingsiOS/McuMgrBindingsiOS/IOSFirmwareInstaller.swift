@@ -774,6 +774,7 @@ enum ZipPackageError: Error, LocalizedError {
     case imagesShareTheSameHash(image: Int, otherImage: Int)
     case imageIndexIsNegative(image: Int)
     case imageTargetsTheActiveDirectXipSlot(image: Int, slot: Int)
+    case slotIsNegative(file: String, slot: Int)
 
     var errorDescription: String? {
         switch self {
@@ -789,6 +790,8 @@ enum ZipPackageError: Error, LocalizedError {
             return "[IOSFI.EIOZP.060] image index \(image) is negative: the uploader treats every index at or below zero as image 0"
         case .imageTargetsTheActiveDirectXipSlot(let image, let slot):
             return "[IOSFI.EIOZP.070] the only image of the package for image \(image) is linked for slot \(slot) which is the slot the device is running from: the uploader would write it to the other slot where it cannot boot"
+        case .slotIsNegative(let file, let slot):
+            return "[IOSFI.EIOZP.080] the manifest links '\(file)' for slot \(slot): a slot cannot be negative"
         }
     }
 }
@@ -815,6 +818,12 @@ extension McuMgrPackage {
 
         for image in images where image.image < 0 {
             throw ZipPackageError.imageIndexIsNegative(image: image.image)
+        }
+
+        for file in manifest?.files ?? [] { //checked on the manifest because the library keeps only slot % 2 of it: -1 would match neither slot and -2 would silently become slot 0
+            if let declaredSlot = file.declaredSlot, declaredSlot < 0 {
+                throw ZipPackageError.slotIsNegative(file: file.file, slot: declaredSlot)
+            }
         }
 
         var firstImageOfHash = [Data: Int]()

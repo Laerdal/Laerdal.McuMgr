@@ -51,6 +51,8 @@ public final class ZipPackage {
                     fileSpecs.file = fileJson.isNull("file") ? null : fileJson.optString("file");
                     fileSpecs.imageIndex = readIntIfPresent(fileJson, "image_index", 0);
                     fileSpecs.slot = readIntIfPresent(fileJson, "slot", -1);
+                    if (!fileJson.isNull("slot") && fileSpecs.slot < 0) // an explicit negative slot is an error rather than a request for the default slot
+                        throw new IOException("Manifest '" + MANIFEST + "' links '" + fileSpecs.file + "' for slot " + fileSpecs.slot + ": a slot cannot be negative");
 
                     manifest.files.add(fileSpecs);
                 }
