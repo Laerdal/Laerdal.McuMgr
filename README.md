@@ -66,7 +66,7 @@ The following types of operations are supported on devices running on Nordic's n
 Note that the Laerdal.McuMgr.Bindings.* nugets are built on dotnet10 using Android-SDK=36 (Nordic McuMgr-Android 3.4.x) and iPhoneOS-SDK=26.x. Consuming apps must target dotnet10+
 (the Android bindings depend on KotlinX.Coroutines 1.11+ whose Xamarin nugets require dotnet10).
 
-| Stack     | Android                                                                    | iOS                                       | MacCatalyst (MacOS / iPad / iOS)                 | Windows / UWP (NetStandard2.0) |
+| Stack     | Android                                                                    | iOS                                       | MacCatalyst (MacOS / iPad / iOS)                 | Windows (net10.0)              |
 |-----------|----------------------------------------------------------------------------|-------------------------------------------|--------------------------------------------------|--------------------------------|   
 | DotNet 10+ | ✅ Min 5.0 / Recommended 11.0+ / Max 16.0 <br/> (api-levels: 21 / 30 / 36) | ✅ 14.5+ <br/> ( sdk: iphoneos-sdk 26.2 ) | ✅ 15.0+ <br/> ( MacOS: 14.6+, iOS/iPadOS: 15+ ) | 🚧 (Much much later ...)       | 
 
@@ -126,7 +126,7 @@ Add the following Nuget packages.
        Laerdal.McuMgr.Bindings.iOS                 (only add this to those projects of yours that target iOS)
        Laerdal.McuMgr.Bindings.Android             (only add this to those projects of yours that target Android)
        Laerdal.McuMgr.Bindings.MacCatalyst         (only add this to those projects of yours that target MacCatalyst aka MacDesktop+iPad)
-       Laerdal.McuMgr.Bindings.NetStandard (WIP!)  (only add this to those projects of yours that target Windows/UWP)
+       Laerdal.McuMgr.Bindings.NetStandard (WIP!)  (only add this to those projects of yours that target Windows - the package keeps its name but targets net10.0)
 
 Make sure to always get the latest versions of the above packages.
 

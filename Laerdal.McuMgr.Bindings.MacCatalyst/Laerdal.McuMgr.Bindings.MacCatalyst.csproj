@@ -13,7 +13,7 @@
 
         <!-- if we are building under a non-osx platform then we issue a dummy build which spawns a dud nuget -->
         <!-- then the mcumgr projects skips its own ios build completely so that is sorted out as well        -->
-        <TargetFramework Condition=" '$(IsHostMachineOSX)' == 'false' ">netstandard2.1</TargetFramework>
+        <TargetFramework Condition=" '$(IsHostMachineOSX)' == 'false' ">net10.0</TargetFramework>
 
         <IsMacCatalyst Condition="  $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' ">true</IsMacCatalyst>
 
