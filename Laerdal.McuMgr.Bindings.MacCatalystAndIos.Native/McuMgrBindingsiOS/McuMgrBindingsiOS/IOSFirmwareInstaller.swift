@@ -139,7 +139,8 @@ public class IOSFirmwareInstaller: NSObject {
     /// The uploader sends no target slot, so on a Direct-XIP device an image always lands in the slot that is not running. An image linked for the running slot
     /// would therefore be written to the other slot and the device could not boot it: such a package is refused before anything is uploaded unless the running
     /// slot already holds that very image (same hash), in which case the upgrade manager skips it anyway.
-    /// If the device cannot tell its bootloader mode or its image list the upgrade starts anyway and the upgrade manager reports whatever goes wrong.
+    /// If the device cannot tell its bootloader mode the upgrade starts anyway and the upgrade manager reports whatever goes wrong, but once the device is known
+    /// to be Direct-XIP the installation fails if the device doesn't list its images.
     private func startOnceNoImageTargetsAnActiveDirectXipSlot(_ imagesToInstall: ImagesToInstall, _ configuration: FirmwareUpgradeConfiguration) { //must run on the main thread
         let defaultManager = DefaultManager(transport: _transporter)
         let imageManager = ImageManager(transport: _transporter)
@@ -160,9 +161,15 @@ public class IOSFirmwareInstaller: NSObject {
             imageManager.list { [weak self] response, error in //10
                 guard let self, self._preflight === preflight else { return } //20
 
-                let activeSlots = (error == nil ? response?.images ?? [] : []).filter { $0.active }
+                guard error == nil, let listedImages = response?.images else { //30
+                    self._preflight = nil
+                    self.onError(.firmwareExtendedDataIntegrityChecksFailed, "[IOSFI.SONITAADXS.010] Failed to verify the slot the Direct-XIP device is running from because it didn't list its images: '\(error?.localizedDescription ?? "its answer carried no images")'", error)
+                    return
+                }
+
+                let activeSlots = listedImages.filter { $0.active }
                 let imageForActiveSlot = imagesToInstall.soleSlotLinkedImages.first { image in
-                    activeSlots.contains { Int($0.image) == image.image && Int($0.slot) == image.slot && Data($0.hash) != image.hash } //30
+                    activeSlots.contains { Int($0.image) == image.image && Int($0.slot) == image.slot && Data($0.hash) != image.hash } //40
                 }
 
                 guard let imageForActiveSlot else {
@@ -181,7 +188,9 @@ public class IOSFirmwareInstaller: NSObject {
         //10  the library delivers every response on the main thread
         //20  a cancel() during the pre-flight wraps up the cancellation itself so the late answer of the device is ignored   so is the answer to a pre-flight
         //    that got cancelled before a new installation began
-        //30  the image is already running in that slot so the upgrade manager will not upload it
+        //30  once the device is known to be Direct-XIP the upgrade must not start blind: should the upgrade manager's own listing succeed later on it would
+        //    still upload an image linked for the running slot into the other one   an image index the device doesn't list at all has no running slot to clash with
+        //40  the image is already running in that slot so the upgrade manager will not upload it
     }
 
     private func concludePreflightAndStart(_ preflight: Preflight, _ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
@@ -841,13 +850,14 @@ extension McuMgrPackage {
     }
 
     /// Packages from before nRF Connect SDK 3.0 list the two Direct-XIP variants of an image as "mcuboot" entries without a slot, and the library defaults both to slot 1.
-    /// Like Android (ZipPackage.java) such entries get slots 0, 1 ... in manifest order. A lone slotless entry keeps the default slot of the library.
+    /// Like Android (ZipPackage.java) such a pair gets slots 0 and 1 in manifest order. A lone slotless entry keeps the default slot of the library, and so do three or more
+    /// of them (the upgrade manager only picks between two variants) which the duplicate-target check then refuses.
     private func givingSlotsToSlotlessMcubootEntries(of files: [McuMgrManifest.File]) -> [ImageManager.Image] {
         let slotlessMcubootEntries = files.indices.filter { files[$0].content == .mcuboot && files[$0].declaredSlot == nil }
         let slotlessMcubootEntriesOfIndex = Dictionary(grouping: slotlessMcubootEntries, by: { images[$0].image })
 
         var targetedImages = images
-        for entries in slotlessMcubootEntriesOfIndex.values where entries.count >= 2 {
+        for entries in slotlessMcubootEntriesOfIndex.values where entries.count == 2 {
             for (slot, entry) in entries.enumerated() {
                 let image = images[entry]
                 targetedImages[entry] = ImageManager.Image(name: image.name, image: image.image, slot: slot, content: image.content, hash: image.hash, data: image.data)
