@@ -161,7 +161,7 @@ public class IOSFirmwareInstaller: NSObject {
             imageManager.list { [weak self] response, error in //10
                 guard let self, self._preflight === preflight else { return } //20
 
-                guard error == nil, let listedImages = response?.images else { //30
+                guard error == nil, let listedImages = response?.images, !listedImages.isEmpty else { //30
                     self._preflight = nil
                     self.onError(.firmwareExtendedDataIntegrityChecksFailed, "[IOSFI.SONITAADXS.010] Failed to verify the slot the Direct-XIP device is running from because it didn't list its images: '\(error?.localizedDescription ?? "its answer carried no images")'", error)
                     return

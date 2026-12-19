@@ -20,7 +20,12 @@ if [ -z "${ARTIFACTS_FOLDER_PATH}" ]; then
 fi
 
 # the android-gradle-plugin we use requires gradle 9.6+ to bootstrap the gradle-wrapper (which then pins gradle to the exact version we need)
-brew   reinstall     gradle
+# 'brew reinstall' alone would fail on agents that don't come with the unversioned 'gradle' formula preinstalled
+if brew   list   --formula   gradle   >/dev/null 2>&1; then
+  brew   upgrade   gradle
+else
+  brew   install   gradle
+fi
 #declare exitCode=$?
 #if [ $exitCode != 0 ]; then  # intentionally disabled because the installation though successful returns a non-zero exit code for some reason and we need to figure out why
 #  echo "##vso[task.logissue type=error]Failed to install 'gradle'."

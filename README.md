@@ -157,7 +157,7 @@ Make sure to always get the latest versions of the above packages.
           mode then the firmware-installer has to scan for the device after resetting it into that mode (it advertises with
           a new address), so your app must also declare and be granted BLUETOOTH_SCAN:
 
-              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="31" />
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
 ```csharp
 
 private Laerdal.McuMgr.FirmwareInstallation.IFirmwareInstaller _firmwareInstaller;
