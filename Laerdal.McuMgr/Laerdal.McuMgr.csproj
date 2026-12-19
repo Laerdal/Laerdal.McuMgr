@@ -61,7 +61,7 @@
         <!-- minimum ios/android/maccatalyst os versions that we support -->
         <SupportedOSPlatformVersion  Condition=" '$(IsIOS)'         == 'true' ">14.2</SupportedOSPlatformVersion>
         <SupportedOSPlatformVersion  Condition=" '$(IsAndroid)'     == 'true' ">21</SupportedOSPlatformVersion>
-        <SupportedOSPlatformVersion  Condition=" '$(IsMacCatalyst)' == 'true' ">13.1</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion  Condition=" '$(IsMacCatalyst)' == 'true' ">15.0</SupportedOSPlatformVersion>
 
         <OutputType>Library</OutputType>
         <OutputPath>bin\</OutputPath>
@@ -202,22 +202,22 @@
     
     <!-- ANDROID -->
     <ItemGroup Condition=" '$(IsAndroid)' == 'true' and '$(Should_Skip_Android)' != 'true' ">
-        <PackageReference Include="Laerdal.McuMgr.Bindings.Android" Version="9.0.152.0"/>
+        <PackageReference Include="Laerdal.McuMgr.Bindings.Android" Version="9.0.150.0"/>
     </ItemGroup>
 
     <!-- IOS -->
     <ItemGroup Condition=" '$(IsIOS)' == 'true' and '$(Should_Skip_iOS)' != 'true' ">
-        <PackageReference Include="Laerdal.McuMgr.Bindings.iOS" Version="9.0.152.0"/>
+        <PackageReference Include="Laerdal.McuMgr.Bindings.iOS" Version="9.0.150.0"/>
     </ItemGroup>
 
     <!-- MACCATALYST -->
     <ItemGroup Condition=" '$(IsNetXMacCatalyst)' == 'true' and '$(Should_Skip_MacCatalyst)' != 'true' ">
-        <PackageReference Include="Laerdal.McuMgr.Bindings.MacCatalyst" Version="9.0.152.0"/>
+        <PackageReference Include="Laerdal.McuMgr.Bindings.MacCatalyst" Version="9.0.150.0"/>
     </ItemGroup>
 
     <!-- NETSTANDARD -->
     <ItemGroup Condition=" '$(IsDudNetX_0)' == 'true' ">
-        <PackageReference Include="Laerdal.McuMgr.Bindings.NetStandard" Version="9.0.152.0"/>
+        <PackageReference Include="Laerdal.McuMgr.Bindings.NetStandard" Version="9.0.150.0"/>
     </ItemGroup>
 
 </Project>

@@ -120,7 +120,7 @@ jobs:
                                                                                                                                                                                    \
                                                         -p:PackageOutputPath="${{env.BUILD_REPOSITORY_FOLDERPATH}}/Artifacts"                                                      \
                                                                                                                                                                                    \
-                                                      -p:Laerdal_Gradle_Path="/opt/homebrew/opt/gradle/bin/gradle"                                                                 \
+                                                      -p:Laerdal_Gradle_Path="$(brew --prefix gradle)/bin/gradle"                                                                 \
                                                     -p:Laerdal_Source_Branch="${{env.LAERDAL_SOURCE_BRANCH}}"                                                                      \
                                                   -p:Laerdal_Repository_Path="${{env.LAERDAL_REPOSITORY_PATH}}"                                                                    \
                                               -p:Laerdal_Github_Access_Token="${{env.SCL_GITHUB_ACCESS_TOKEN}}"                                                                    \

@@ -28,15 +28,16 @@ brew   reinstall     gradle
 #fi
 
 # in github ci gradle is installed under    /opt/homebrew/opt/gradle/bin
-# (but in azure devops it is installed under   /usr/local/opt/gradle/bin)
+# (but in azure devops and on intel runners it is installed under   /usr/local/opt/gradle/bin)   so we let brew tell us where it is
+declare gradleBinFolderpath="$(brew --prefix gradle)/bin"
 
-if [[ ! -d "/opt/homebrew/opt/gradle/bin" ]];then
-  echo "##vso[task.logissue type=error]Gradle doesn't appear to have been installed under '/opt/homebrew/opt/gradle/bin/' as expected - cannot proceed"
+if [[ ! -d "$gradleBinFolderpath" ]];then
+  echo "##vso[task.logissue type=error]Gradle doesn't appear to have been installed under '$gradleBinFolderpath/' as expected - cannot proceed"
   exit 25
 fi
 
-echo 'export PATH="/opt/homebrew/opt/gradle/bin:$PATH"' >> /Users/runner/.zprofile
-echo 'export PATH="/opt/homebrew/opt/gradle/bin:$PATH"' >> /Users/runner/.bash_profile
+echo "export PATH=\"$gradleBinFolderpath:\$PATH\"" >> /Users/runner/.zprofile
+echo "export PATH=\"$gradleBinFolderpath:\$PATH\"" >> /Users/runner/.bash_profile
 source /Users/runner/.bash_profile
 
 brew  install  --cask   microsoft-openjdk@17  # brew   install   openjdk@17   this installs the temurin flavour of openjdk which is not that great  

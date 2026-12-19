@@ -68,7 +68,7 @@ Note that the Laerdal.McuMgr.Bindings.* nugets are built on dotnet10 using Andro
 
 | Stack     | Android                                                                    | iOS                                       | MacCatalyst (MacOS / iPad / iOS)                 | Windows / UWP (NetStandard2.0) |
 |-----------|----------------------------------------------------------------------------|-------------------------------------------|--------------------------------------------------|--------------------------------|   
-| DotNet 10+ | ✅ Min 5.0 / Recommended 11.0+ / Max 16.0 <br/> (api-levels: 21 / 30 / 36) | ✅ 14.5+ <br/> ( sdk: iphoneos-sdk 26.2 ) | ✅ 14.6+ <br/> ( MacOS: 14.6+, iOS/iPadOS: 13+ ) | 🚧 (Much much later ...)       | 
+| DotNet 10+ | ✅ Min 5.0 / Recommended 11.0+ / Max 16.0 <br/> (api-levels: 21 / 30 / 36) | ✅ 14.5+ <br/> ( sdk: iphoneos-sdk 26.2 ) | ✅ 15.0+ <br/> ( MacOS: 14.6+, iOS/iPadOS: 15+ ) | 🚧 (Much much later ...)       | 
 
 (*) Note: Android16 with 16kb-mem-pages disabled should work just fine and it has been tested. Android16 with 16kb-mem-pages enabled should work but it hasn't been tested thoroughly enough just yet. If you face issues make sure to report them!
 
@@ -152,6 +152,12 @@ Make sure to always get the latest versions of the above packages.
 
           Just be sure to pay attention to the logs for anything that looks fishy in your event-handling logic.
 
+       3. The nugets don't add any Bluetooth permissions to the manifest of your app: declare and request the ones your app
+          needs yourself (BLUETOOTH_CONNECT on Android 12+). Since Nordic 3.x, if your devices use MCUboot's 'Firmware Loader'
+          mode then the firmware-installer has to scan for the device after resetting it into that mode (it advertises with
+          a new address), so your app must also declare and be granted BLUETOOTH_SCAN:
+
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="31" />
 ```csharp
 
 private Laerdal.McuMgr.FirmwareInstallation.IFirmwareInstaller _firmwareInstaller;

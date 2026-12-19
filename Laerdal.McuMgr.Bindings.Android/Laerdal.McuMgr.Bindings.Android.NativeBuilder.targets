@@ -23,9 +23,10 @@
         <Error Condition="!Exists('$(CoreAarLibrary)')" Text="'$(CoreAarLibrary)' does not exist"/>
     </Target>
 
+    <!-- the binding-dependencies.txt check makes checkouts that still carry the marker of an older native build (which exported no such file) rebuild -->
     <Target Name="CompileMcuMgrLaerdalWrapper"
             BeforeTargets="PrepareForBuild"
-            Condition=" !Exists($(NativeLibsBuiltMarkerFile)) and '$(ShouldBuildNativeLibraries)' == 'true' and '$(Skip_CompileMcuMgrLaerdalWrapper)' != 'true' and '$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' ">
+            Condition=" ( !Exists($(NativeLibsBuiltMarkerFile)) or !Exists('$(AndroidLibsDependenciesFolder)/binding-dependencies.txt') ) and '$(ShouldBuildNativeLibraries)' == 'true' and '$(Skip_CompileMcuMgrLaerdalWrapper)' != 'true' and '$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' ">
 
         <!-- on windows we need to make sure that the org.gradle.java.home property is set properly to java17 otherwise the build will fail -->
         <PropertyGroup>

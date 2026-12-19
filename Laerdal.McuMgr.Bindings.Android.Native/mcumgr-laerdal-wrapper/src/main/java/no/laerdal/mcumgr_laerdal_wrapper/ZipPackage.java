@@ -9,6 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.*;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -48,8 +49,8 @@ public final class ZipPackage {
                     final File fileSpecs = new File();
                     fileSpecs.type = fileJson.isNull("type") ? null : fileJson.optString("type");
                     fileSpecs.file = fileJson.isNull("file") ? null : fileJson.optString("file");
-                    fileSpecs.imageIndex = fileJson.optInt("image_index", 0);
-                    fileSpecs.slot = fileJson.optInt("slot", -1);
+                    fileSpecs.imageIndex = readIntIfPresent(fileJson, "image_index", 0);
+                    fileSpecs.slot = readIntIfPresent(fileJson, "slot", -1);
 
                     manifest.files.add(fileSpecs);
                 }
@@ -57,6 +58,23 @@ public final class ZipPackage {
                 return manifest;
             } catch (final JSONException ex) {
                 throw new IOException("Manifest '" + MANIFEST + "' is not valid json", ex);
+            }
+        }
+
+        // a missing or null field falls back to its default but a value that is not an exact 32-bit integer (be it a number or a numeric string) is
+        // rejected   optInt() would instead silently truncate 0.5 to 0 and turn "bad" into the default which could send an image to the wrong target
+        private static int readIntIfPresent(@NonNull final JSONObject json, @NonNull final String key, final int defaultValue) throws IOException {
+            if (json.isNull(key))
+                return defaultValue;
+
+            final Object rawValue = json.opt(key);
+            if (!(rawValue instanceof Number) && !(rawValue instanceof String))
+                throw new IOException("Manifest '" + MANIFEST + "' has a non-numeric '" + key + "': " + rawValue);
+
+            try {
+                return new BigDecimal(rawValue.toString().trim()).intValueExact();
+            } catch (final NumberFormatException | ArithmeticException ex) {
+                throw new IOException("Manifest '" + MANIFEST + "' has a '" + key + "' that is not a 32-bit integer: " + rawValue, ex);
             }
         }
     }
