@@ -40,7 +40,7 @@ public class IOSFirmwareInstaller: NSObject {
             _ byteAlignment: Int,
             _ initialMtuSize: Int //if zero or negative then it will be set to DefaultMtuForFileUploads
     ) -> EIOSFirmwareInstallationVerdict {
-        if !isCold() { //if another installation is already in progress we bail out
+        if !isCold() || isPreflightOngoing() { //if another installation is already in progress we bail out   a duplicate call during the pre-flight flips the state to error so the pre-flight is checked on its own
             onError(.installationAlreadyInProgress, "[IOSFI.BI.000] Another firmware installation is already in progress")
 
             return .failedInstallationAlreadyInProgress
@@ -139,8 +139,8 @@ public class IOSFirmwareInstaller: NSObject {
     /// The uploader sends no target slot, so on a Direct-XIP device an image always lands in the slot that is not running. An image linked for the running slot
     /// would therefore be written to the other slot and the device could not boot it: such a package is refused before anything is uploaded unless the running
     /// slot already holds that very image (same hash), in which case the upgrade manager skips it anyway.
-    /// If the device cannot tell its bootloader mode the upgrade starts anyway and the upgrade manager reports whatever goes wrong, but once the device is known
-    /// to be Direct-XIP the installation fails if the device doesn't list its images.
+    /// If the device explicitly doesn't support the bootloader-mode query, or reports a mode other than Direct-XIP, the upgrade starts and the upgrade manager reports
+    /// whatever goes wrong. Any other outcome (no answer, a refusal, an answer without a mode, or a Direct-XIP device that doesn't list its images) fails the installation.
     private func startOnceNoImageTargetsAnActiveDirectXipSlot(_ imagesToInstall: ImagesToInstall, _ configuration: FirmwareUpgradeConfiguration) { //must run on the main thread
         let defaultManager = DefaultManager(transport: _transporter)
         let imageManager = ImageManager(transport: _transporter)
@@ -150,10 +150,36 @@ public class IOSFirmwareInstaller: NSObject {
         let preflight = Preflight(managers: [defaultManager, imageManager]) //00
         _preflight = preflight
 
+        let failPreflight: (String, Error?) -> Void = { [weak self] message, error in
+            guard let self else { return }
+
+            self._preflight = nil
+            self.onError(.firmwareExtendedDataIntegrityChecksFailed, message, error)
+        }
+
         defaultManager.bootloaderInfo(query: .mode) { [weak self] response, error in //10
             guard let self, self._preflight === preflight else { return } //20
 
-            guard error == nil, let response, response.rc.isSupported(), response.mode?.isDirectXIP == true else {
+            guard error == nil, let response else { //50
+                failPreflight("[IOSFI.SONITAADXS.003] Failed to ask the device for its bootloader mode: '\(error?.localizedDescription ?? "it gave no answer")'", error)
+                return
+            }
+
+            if let refusal = response.getError() {
+                if IOSFirmwareInstaller.isUnsupportedModeQueryAnswer(response) { //60
+                    self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
+                } else {
+                    failPreflight("[IOSFI.SONITAADXS.005] The device refused to tell its bootloader mode: '\(refusal.localizedDescription)'", refusal)
+                }
+                return
+            }
+
+            guard let mode = response.mode else {
+                failPreflight("[IOSFI.SONITAADXS.007] The device answered the bootloader-mode query without a mode", nil)
+                return
+            }
+
+            guard mode.isDirectXIP else {
                 self.concludePreflightAndStart(preflight, imagesToInstall.images, configuration)
                 return
             }
@@ -162,8 +188,7 @@ public class IOSFirmwareInstaller: NSObject {
                 guard let self, self._preflight === preflight else { return } //20
 
                 guard error == nil, let listedImages = response?.images, !listedImages.isEmpty else { //30
-                    self._preflight = nil
-                    self.onError(.firmwareExtendedDataIntegrityChecksFailed, "[IOSFI.SONITAADXS.010] Failed to verify the slot the Direct-XIP device is running from because it didn't list its images: '\(error?.localizedDescription ?? "its answer carried no images")'", error)
+                    failPreflight("[IOSFI.SONITAADXS.010] Failed to verify the slot the Direct-XIP device is running from because it didn't list its images: '\(error?.localizedDescription ?? "its answer carried no images")'", error)
                     return
                 }
 
@@ -191,6 +216,22 @@ public class IOSFirmwareInstaller: NSObject {
         //30  once the device is known to be Direct-XIP the upgrade must not start blind: should the upgrade manager's own listing succeed later on it would
         //    still upload an image linked for the running slot into the other one   an image index the device doesn't list at all has no running slot to clash with
         //40  the image is already running in that slot so the upgrade manager will not upload it
+        //50  a timeout or transport error says nothing about the mode and the upgrade manager would then start without the slot check   so the pre-flight
+        //    fails instead (the upgrade manager asks for the mode itself afterwards but it doesn't refuse an image linked for the running slot even if it learns of Direct-XIP)
+        //60  only a device that doesn't know the query at all is taken as one without Direct-XIP reporting   that is what the upgrade manager assumes too
+    }
+
+    /// SMPv1 devices answer an unknown command with rc 'unsupported' while SMPv2 devices answer an unknown query of a known command with an OS-group error.
+    private static func isUnsupportedModeQueryAnswer(_ response: BootloaderInfoResponse) -> Bool {
+        if !response.rc.isSupported() {
+            return true
+        }
+
+        guard let osError = response.groupRC?.groupError() as? OSManagerError else {
+            return false
+        }
+
+        return osError == .queryNotRecognized || osError == .queryNoValidResponse
     }
 
     private func concludePreflightAndStart(_ preflight: Preflight, _ images: [ImageManager.Image], _ configuration: FirmwareUpgradeConfiguration) {
@@ -332,6 +373,10 @@ public class IOSFirmwareInstaller: NSObject {
                 || _currentState == .error
                 || _currentState == .complete
                 || _currentState == .cancelled
+    }
+
+    private func isPreflightOngoing() -> Bool {
+        return ThreadExecutionHelpers.EnsureExecutionOnMainUiThreadSync(work: { _preflight != nil }) // _preflight is only touched on the main thread
     }
 
     private func calculateHashBytesOfData(_ data: Data) -> Data {
