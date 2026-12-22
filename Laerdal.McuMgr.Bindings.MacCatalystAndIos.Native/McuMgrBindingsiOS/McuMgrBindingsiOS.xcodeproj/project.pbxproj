@@ -496,7 +496,7 @@
 			repositoryURL = "http://github.com/Laerdal/IOS-nRF-Connect-Device-Manager.git";
 			requirement = {
 				kind = exactVersion;
-				version = 1.14.9;
+				version = "1.15.2-laerdal.1";
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

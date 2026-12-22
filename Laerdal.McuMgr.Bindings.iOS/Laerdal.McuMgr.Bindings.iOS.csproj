@@ -9,21 +9,21 @@
 
         <!-- if we are building under a non-osx platform then we issue a dummy build which spawns a dud nuget -->
         <!-- then the mcumgr projects skips its own ios build completely so that is sorted out as well        -->
-        <TargetFrameworks Condition=" '$(IsHostMachineOSX)' == 'true'  ">$(TargetFrameworks)net8.0-ios;</TargetFrameworks>
-        <TargetFrameworks Condition=" '$(IsHostMachineOSX)' == 'false' ">$(TargetFrameworks)netstandard2.1;</TargetFrameworks>
+        <TargetFrameworks Condition=" '$(IsHostMachineOSX)' == 'true'  ">$(TargetFrameworks)net10.0-ios;</TargetFrameworks>
+        <TargetFrameworks Condition=" '$(IsHostMachineOSX)' == 'false' ">$(TargetFrameworks)net10.0;</TargetFrameworks>
 
         <IsIOS Condition="          $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' ">true</IsIOS>
 
-        <IsNet8 Condition="         '$(TargetFramework.ToLower().StartsWith(net8))' == 'true'   ">true</IsNet8>
-        <IsNetX Condition="         '$(IsNet8)'  ==  'true'                                     ">true</IsNetX>
+        <IsNet10 Condition="        '$(TargetFramework.ToLower().StartsWith(net10))' == 'true'  ">true</IsNet10>
+        <IsNetX Condition="         '$(IsNet10)'  ==  'true'                                    ">true</IsNetX>
         <IsNetXIos Condition="      '$(IsNetX)'  ==  'true'  and  '$(IsIOS)'  ==  'true'        ">true</IsNetXIos>
 
         <ShouldBuildNativeLibraries Condition=" '$(IsNetXIos)' == 'true' ">true</ShouldBuildNativeLibraries>
 
         <!-- this should must be kept in sync between this file and laerdal.mcumgr.csproj     notice that the ordering of the following evaluations is important! -->
         <TargetPlatformVersion       Condition=" '$(IsNetXIos)' == 'true'  and  '$(Laerdal_Bindings_iOS___DotnetTargetPlatformVersion)' != '' ">$(Laerdal_Bindings_iOS___DotnetTargetPlatformVersion)</TargetPlatformVersion>
-        <TargetPlatformVersion       Condition=" '$(IsNetXIos)' == 'true'  and  '$(TargetPlatformVersion)'                              == '' ">18.0</TargetPlatformVersion>
-        <SupportedOSPlatformVersion  Condition=" '$(IsNetXIos)' == 'true'                                                                     ">12.0</SupportedOSPlatformVersion>
+        <TargetPlatformVersion       Condition=" '$(IsNetXIos)' == 'true'  and  '$(TargetPlatformVersion)'                              == '' ">26.0</TargetPlatformVersion>
+        <SupportedOSPlatformVersion  Condition=" '$(IsNetXIos)' == 'true'                                                                     ">12.2</SupportedOSPlatformVersion>
 
         <!-- setting IsBindingProject to true is vital in order for the btouch tools to actually -->
         <!-- kick in and take the ApiDefinitions.cs and StructsAndEnums.cs files into account    -->
@@ -135,7 +135,7 @@
 
     <Target Name="PrintBuildInfo">
         <Message Importance="High" Text="OS:                     '$(OS)'                                                     "/>
-        <Message Importance="High" Text="IsNet8:                 '$(IsNet8)'                                                 "/>
+        <Message Importance="High" Text="IsNet10:                '$(IsNet10)'                                                "/>
         <Message Importance="High" Text="IsNetX:                 '$(IsNetX)'                                                 "/>
         <Message Importance="High" Text="IsMacCatalyst:          '$(IsMacCatalyst)'                                          "/>
         <Message Importance="High" Text="                                                                                    "/>
@@ -156,7 +156,7 @@
 
     <!-- considering the highly customized nature of the build system we need to ensure that parallelization is turned off otherwise we will end up with   -->
     <!-- cryptic errors in azure due to target-frameworks trying to build themselves in parallel thus stepping onto eachothers toes    thats because the   -->
-    <!-- intended way of building stuff is to let net8.0-ios build the ios libs and once that is done then and only then proceed to any additional target  -->
+    <!-- intended way of building stuff is to let net10.0-ios build the ios libs and once that is done then and only then proceed to any additional target  -->
     <!-- frameworks which will find the compiled framework-libs already in place                                                                           -->
     <Target Name="EnsureThatParallelizedBuildingIsDisabled"
             BeforeTargets="CompileProxyProjectAndGenerateFatLibs">

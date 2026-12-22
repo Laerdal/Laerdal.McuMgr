@@ -32,14 +32,26 @@
         
         <!-- note that we use <AndroidJavaLibrary> instead of <AndroidLibrary Bind=false> because net8 for some weird reason generates  -->
         <!-- poisoned nugets if we use the later approach   this wasnt an issue in net7    https://github.com/dotnet/maui/issues/21102  -->
+        <!--                                                                                                                             -->
+        <!-- these .jar files are exported by the gradle task 'exportBindingDependencies' (see mcumgr-laerdal-wrapper/build.gradle) and  -->
+        <!-- their versions are dictated by what gradle resolves for the wrapper   thats why their filenames are deliberately unversioned -->
+        <!-- the exact versions get recorded in Libraries/Dependencies/binding-dependencies.txt                                          -->
         <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/slf4j-api.jar" />
         <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/jackson-core.jar" />
         <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/jackson-databind.jar" />
         <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/jackson-annotations.jar" />
         <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/jackson-dataformat-cbor.jar" />
-        <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-ble-2.11.0.jar" />
-        <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-mcumgr-ble-2.7.4.jar" />
-        <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-mcumgr-core-2.7.4.jar" />
+        <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-ble.jar" />
+        <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-mcumgr-ble.jar" />
+        <AndroidJavaLibrary Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-mcumgr-core.jar" />
+
+        <!-- the consumer r8/proguard rules that ship inside the nordic .aars (also exported by 'exportBindingDependencies')    these  -->
+        <!-- get embedded into the binding .aar of the nuget so that consumer apps with r8 enabled will keep the classes that are     -->
+        <!-- accessed via reflection   fex mcumgr-core keeps no.nordicsemi.android.mcumgr.response.** because jackson needs them     -->
+        <ProguardConfiguration Remove="**"/>
+        <ProguardConfiguration Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-ble.proguard.txt" />
+        <ProguardConfiguration Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-mcumgr-ble.proguard.txt" />
+        <ProguardConfiguration Include="$(AndroidLibsFolder)/Dependencies/nordicsemi-android-mcumgr-core.proguard.txt" />
     </ItemGroup>
 
     <Target Name="PrintBindingConfiguration" AfterTargets="CoreCompile">
@@ -58,6 +70,11 @@
         <Message Importance="High" Text="****   '%(AndroidJavaLibrary.Identity)'                                                          " />
         <Message Importance="High" Text="****                                                                                             " />
 
+        <Message Importance="High" Text="**** Proguard configurations to embed for NetX-Android (@(ProguardConfiguration->Count()) in total): " />
+        <Message Importance="High" Text="****                                                                                                " />
+        <Message Importance="High" Text="****   '%(ProguardConfiguration.Identity)'                                                          " />
+        <Message Importance="High" Text="****                                                                                                " />
+
         <Error Condition=" @(TransformFile->Count()) == 0     " Text="No transform files found on disk! This looks fishy ... erroring out ..."/>
         <Error Condition=" !Exists($(CoreAarLibrary))         " Text="The core .aar library wasn't found on path '$(CoreAarLibrary)'! This looks fishy ... erroring out ..."/>
         
@@ -65,10 +82,12 @@
             <MissingTransformFiles Include="@(TransformFile)" Condition="            ! Exists(%(FullPath)) " />
             <MissingAndroidLibraries Include="@(AndroidLibrary)" Condition="         ! Exists(%(FullPath)) " />
             <MissingAndroidJavaLibraries Include="@(AndroidJavaLibrary)" Condition=" ! Exists(%(FullPath)) " />
+            <MissingProguardConfigurations Include="@(ProguardConfiguration)" Condition=" ! Exists(%(FullPath)) " />
         </ItemGroup>
 
         <Error Condition=" @(MissingTransformFiles->Count())       != 0 " Text="@(MissingTransformFiles->Count()) file(s) specified by the property 'TransformFile' were not found on disk: $(MissingTransformFiles)" />
         <Error Condition=" @(MissingAndroidLibraries->Count())     != 0 " Text="@(MissingAndroidLibraries->Count()) file(s) specified by the property 'AndroidLibrary' were not found on disk: $(MissingAndroidLibraries)"/>
         <Error Condition=" @(MissingAndroidJavaLibraries->Count()) != 0 " Text="@(MissingAndroidJavaLibraries->Count()) file(s) specified by the property 'AndroidJavaLibrary' were not found on disk: $(MissingAndroidJavaLibraries)"/>
+        <Error Condition=" @(MissingProguardConfigurations->Count()) != 0 " Text="@(MissingProguardConfigurations->Count()) file(s) specified by the property 'ProguardConfiguration' were not found on disk: @(MissingProguardConfigurations)"/>
     </Target>
 </Project>

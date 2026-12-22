@@ -1,9 +1,9 @@
 package no.laerdal.mcumgr_laerdal_wrapper;
 
-import io.runtime.mcumgr.McuMgrErrorCode;
-import io.runtime.mcumgr.exception.McuMgrErrorException;
-import io.runtime.mcumgr.exception.McuMgrTimeoutException;
-import io.runtime.mcumgr.response.HasReturnCode;
+import no.nordicsemi.android.mcumgr.McuMgrErrorCode;
+import no.nordicsemi.android.mcumgr.exception.McuMgrErrorException;
+import no.nordicsemi.android.mcumgr.exception.McuMgrTimeoutException;
+import no.nordicsemi.android.mcumgr.response.HasReturnCode;
 
 import java.util.Objects;
 
